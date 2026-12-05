@@ -76,8 +76,42 @@ internal sealed class Status : MonoBehaviour {
                 case "hud": Plugin.C.HudPanel.Value = arg != "off"; VrRig.I?.RefreshHud(); break;
                 case "eye":if (VrRig.I != null && VrRig.I.Eye != null) VrRig.I.Eye.enabled = arg != "off"; break;
                 case "mirror": UnityEngine.XR.XRSettings.gameViewRenderMode = (UnityEngine.XR.GameViewRenderMode)int.Parse(arg); break;
+                case "pitview": PitView(arg != "off"); break;
+                case "helmet": forceHelmet = arg != "off"; break;
+                case "hidehelmet": if (VrRig.I != null) VrRig.I.HelmetHiding = arg != "off"; break;
+                case "uiobj": { var sp2 = arg.LastIndexOf(' '); SetObj(arg.Substring(0, sp2), arg.Substring(sp2 + 1) != "off"); break; }
             }
         }
+    }
+
+    bool forceHelmet;
+
+    // Test hook: show the pit camera and minigame UI as a pit stop does, without running the pit logic.
+    static void PitView(bool on) {
+        var f = GameState.Follow;
+        if (f == null) return;
+        var rc = f.racingContext;
+        rc.pitCamera.gameObject.SetActive(on);
+        rc.mainCamera.enabled = !on;
+        rc.pitMinigame.mainCanvas.SetActive(on);
+    }
+
+    // Test hook: activate a GameObject by path (root/child/...), inactive ones included.
+    static void SetObj(string path, bool on) {
+        var parts = path.Split(new[] { '/' }, 2);
+        foreach (var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()) {
+            if (root.name != parts[0]) continue;
+            var t = parts.Length > 1 ? root.transform.Find(parts[1]) : root.transform;
+            if (t != null) { t.gameObject.SetActive(on); return; }
+        }
+        Plugin.Warn("uiobj: not found " + path);
+    }
+
+    // Test hook: show the helmet as the game does in the pits (it hides it for the onboard camera).
+    void LateUpdate() {
+        if (!forceHelmet) return;
+        var f = GameState.Follow;
+        if (f != null && f.racingContext.Control != null) f.racingContext.Control.helmet.SetActive(true);
     }
 
     void Update() {
@@ -99,7 +133,7 @@ internal sealed class Status : MonoBehaviour {
             $"\"mode\":\"{r.Mode}\",\"reason\":\"{r.ModeReason}\",\"cameraState\":\"{GameState.CameraState}\",\"raceState\":\"{GameState.RaceState}\"," +
             $"\"paused\":{GameState.RacePaused},\"followConfig\":{GameState.FollowConfig},\"follow\":{(f != null ? "true" : "false")}," +
             $"\"headValid\":{(r.HeadValid ? "true" : "false")},\"head\":[{r.HeadLocalPos.x:F3},{r.HeadLocalPos.y:F3},{r.HeadLocalPos.z:F3}]," +
-            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
+            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
         System.Threading.Thread.CurrentThread.CurrentCulture = old;
         try { File.WriteAllText(Path.Combine(Paths.BepInExRootPath, "nsgpvr_state.json"), json); } catch { }
     }

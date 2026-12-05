@@ -64,6 +64,33 @@ function Img-Stats([string]$A) {
     python -c "import sys;from PIL import Image;import numpy as np;a=np.asarray(Image.open(sys.argv[1]).convert('L'),dtype=np.float32);print(round(float(a.mean()),1), round(float(a.std()),1))" $A
 }
 
+# Launch under xrsim and drive the pad: title -> Hot Lap -> race camera. Never finishes a lap (Hot Lap
+# times go to Steam leaderboards). -OnLoading runs at the first wait for a button on the loading screen.
+function Enter-HotLap([scriptblock]$OnLoading) {
+    Start-GameXrsim
+    Wait-State { param($s) $s.xr -and $s.headValid } 90 'OpenXR' | Out-Null
+    Start-Sleep 8
+    Invoke-VrMod game focus | Out-Null
+    # Title -> main menu -> Hot Lap (third entry) -> team -> event -> confirm.
+    Pad tap A; Start-Sleep 3
+    Pad tap DOWN --times 2 --gap 400; Start-Sleep 1
+    Pad tap A; Start-Sleep 4
+    Pad tap A; Start-Sleep 4
+    Pad tap A; Start-Sleep 3
+    Pad tap A
+    # The loading screen waits for a button once the track is loaded, then the intro asks for A.
+    $deadline = (Get-Date).AddSeconds(240)
+    $first = $true
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep 5
+        $st = Get-State
+        if ($first -and $OnLoading) { & $OnLoading; $first = $false }
+        if ($st.cameraState -eq 'Intro') { Start-Sleep 2; Shot 'intro' | Out-Null; Pad tap A; break }
+        if ($st.mode -eq 'Race') { break }
+        Pad tap A
+    }
+}
+
 $script:Failures = 0
 function Check([bool]$Ok, [string]$Msg) {
     if ($Ok) { Write-Host "PASS $Msg" -ForegroundColor Green } else { Write-Host "FAIL $Msg" -ForegroundColor Red; $script:Failures++ }

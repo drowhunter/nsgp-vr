@@ -28,8 +28,48 @@ internal static class GameState {
         if (CameraState != "Race") { reason = "CameraState=" + CameraState; return false; }
         if (RacePaused != 0) { reason = "paused"; return false; }
         if (f.racingContext == null || f.racingContext.Control == null) { reason = "no car"; return false; }
+        var menu = ActiveRaceMenu();
+        if (menu != null) { reason = "menu " + menu; return false; }
         reason = "race camera";
         return true;
+    }
+
+    // The pit stop camera while the pit minigame is on screen (mid-race pit stop), else null.
+    public static Camera PitCam(FollowCam f) {
+        try {
+            var rc = f != null ? f.racingContext : null;
+            var pc = rc != null ? rc.pitCamera : null;
+            return pc != null && pc.gameObject.activeInHierarchy ? pc : null;
+        } catch { return null; }
+    }
+
+    // The racing scene's RaceMenus root (results, leaderboards, hints, pause...).
+    static GameObject raceMenus;
+    public static GameObject RaceMenus {
+        get {
+            if (raceMenus == null) raceMenus = GameObject.Find("RaceMenus");
+            return raceMenus;
+        }
+    }
+
+    // Full-screen menus shown while the race camera is still live (after the finish): these go on the
+    // virtual screen. Other RaceMenus canvases (hints) go on the HUD panel.
+    static readonly string[] screenMenus = {
+        "ResultsMenu", "FinanceMenu", "TrophiesMenu", "EventCompleteMessage", "HotLapLeaderboard",
+        "SeasonLeaderboard", "AllTrophiesDilemma", "Interstitial", "ReplayPanel",
+    };
+    public static bool IsScreenMenu(string name) => Array.IndexOf(screenMenus, name) >= 0;
+
+    public static string ActiveRaceMenu() {
+        var root = RaceMenus;
+        if (root == null || !root.activeInHierarchy) return null;
+        foreach (var name in screenMenus) {
+            var t = root.transform.Find(name);
+            if (t == null || !t.gameObject.activeInHierarchy) continue;
+            var cv = t.GetComponentInChildren<Canvas>(false);
+            if (cv != null && cv.enabled) return name;
+        }
+        return null;
     }
 }
 }

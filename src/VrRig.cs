@@ -13,7 +13,9 @@ internal enum Mode { Off, Screen, Race }
 [DefaultExecutionOrder(32000)]
 internal sealed class VrRig : MonoBehaviour {
     public const int Layer = 29;   // unused by the game (31 is its Debug layer)
-    static readonly Vector3 ScreenSpace = new Vector3(0f, -20000f, 0f);
+    // Empty space for the virtual screen. Kept near the origin: at y=-20000 float precision is ~2 mm,
+    // which made the screen jitter vertically with head movement.
+    internal static readonly Vector3 ScreenSpace = new Vector3(0f, -1000f, 0f);
 
     internal static VrRig I;
     internal Mode Mode = Mode.Off;
@@ -39,6 +41,11 @@ internal sealed class VrRig : MonoBehaviour {
     Mode pending = Mode.Screen;
     Vector3 smoothPos;
     Camera raceSource;
+    internal Camera PitView;   // the pit stop camera while the pit minigame is up
+    Renderer[] hiddenHelmet, helmetRenderers;
+    GameObject helmetObj;
+    internal bool HelmetHiding = true;
+    internal int HelmetHidden;   // renderers hidden at the last eye render (test hook)
 
     IEnumerator Start() {
         I = this;
@@ -48,7 +55,11 @@ internal sealed class VrRig : MonoBehaviour {
         if (Plugin.C.NoXr.Value) { gameObject.AddComponent<Status>(); Plugin.Log("NoXr: OpenXR not started"); yield break; }
         FlattenAllCameras();
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, m) => FlattenAllCameras();
-        Camera.onPreCull += c => { if (c != Eye && c.stereoTargetEye != StereoTargetEyeMask.None && !c.name.StartsWith("NsgpVr")) FlattenCamera(c); };
+        Camera.onPreCull += c => {
+            if (c == Eye) HideHelmet(true);
+            else if (c.stereoTargetEye != StereoTargetEyeMask.None && !c.name.StartsWith("NsgpVr")) FlattenCamera(c);
+        };
+        Camera.onPostRender += c => { if (c == Eye) HideHelmet(false); };
         if (!Xr.Start(Plugin.C.RenderScale.Value)) { Plugin.Warn("VR not started: " + Xr.Error); yield break; }
         Xr.SetDeviceOrigin();
         Build();
@@ -103,6 +114,7 @@ internal sealed class VrRig : MonoBehaviour {
             if (Diag.FirstRaceDump) { Diag.FirstRaceDump = false; Diag.Dump("entering race view"); }
         } else {
             raceSource = null;
+            PitView = null;
             Eye.clearFlags = CameraClearFlags.SolidColor;
             Eye.cullingMask = 1 << Layer;
             Eye.nearClipPlane = 0.05f; Eye.farClipPlane = 100f;
@@ -203,12 +215,42 @@ internal sealed class VrRig : MonoBehaviour {
         Rig.SetPositionAndRotation(smoothPos, rot);
         Rig.localScale = Vector3.one * Plugin.C.WorldScale.Value;
 
-        // Draw what the game camera draws.
-        Eye.cullingMask = raceSource.cullingMask & ~(1 << Layer);   // the HUD panel has its own overlay camera
+        // Draw what the game camera draws. During a pit stop the game renders through its pit camera,
+        // which also shows the pit crew layer; its UI goes to the HUD panel instead.
+        PitView = GameState.PitCam(f);
+        if (PitView != null) {
+            int ui = LayerMask.GetMask("UI", "LateUI");
+            Eye.cullingMask = PitView.cullingMask & ~ui & ~(1 << Layer);
+        } else
+            Eye.cullingMask = raceSource.cullingMask & ~(1 << Layer);   // the HUD panel has its own overlay camera
         Eye.clearFlags = raceSource.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : raceSource.clearFlags;
         Eye.backgroundColor = raceSource.backgroundColor;
         Eye.nearClipPlane = Mathf.Min(raceSource.nearClipPlane, 0.1f);
         Eye.farClipPlane = raceSource.farClipPlane;
+    }
+
+    // The onboard camera puts the head inside the driver's helmet. The game hides the helmet for that
+    // camera, but shows it again in the pits and when looking around; hide it from the VR eye only,
+    // whenever the race view uses a hide-driver camera config.
+    void HideHelmet(bool hide) {
+        if (!hide) {
+            if (hiddenHelmet != null) foreach (var r in hiddenHelmet) if (r != null) r.forceRenderingOff = false;
+            hiddenHelmet = null;
+            return;
+        }
+        HelmetHidden = 0;
+        if (Mode != Mode.Race) return;
+        var f = GameState.Follow;
+        try {
+            if (f == null || f.Active() == null || !f.Active().hideDriver) return;
+            var helmet = f.racingContext.Control.helmet;
+            if (helmet == null || !helmet.activeInHierarchy) return;
+            if (helmet != helmetObj) { helmetObj = helmet; helmetRenderers = helmet.GetComponentsInChildren<Renderer>(true); }
+            if (!HelmetHiding) return;
+            hiddenHelmet = helmetRenderers;
+            HelmetHidden = hiddenHelmet.Length;
+            foreach (var r in hiddenHelmet) if (r != null) r.forceRenderingOff = true;
+        } catch { hiddenHelmet = null; }
     }
 
     void LayoutScreen() {

@@ -5,9 +5,12 @@ using UnityEngine.XR;
 
 namespace NsgpVr {
 // Race HUD on a floating panel.
-// In race view the racing context's Screen Space Overlay canvases (HUDCanvas, Feedback, pit stopwatch)
-// are switched to Screen Space Camera on a flat capture camera that renders them into a transparent
-// texture. A second stereo camera draws only the panel layer after the scene, so the cockpit can't
+// In race view these canvases are switched to Screen Space Camera on a flat capture camera that renders
+// them into a transparent texture:
+//  - the racing context's Screen Space Overlay canvases (HUDCanvas, Feedback, pit stopwatch),
+//  - its pit minigame canvases (Screen Space Camera on the pit camera),
+//  - the RaceMenus overlay canvases that pop up during the race (quick start and pit hints).
+// Full-screen race menus (results, leaderboards) switch the headset to the virtual screen instead. A second stereo camera draws only the panel layer after the scene, so the cockpit can't
 // hide the panel. Everything is restored when the race view ends.
 internal sealed class HudPanel : MonoBehaviour {
     internal bool Visible;
@@ -19,12 +22,13 @@ internal sealed class HudPanel : MonoBehaviour {
     RenderTexture rt;
     Canvas panel;
     RawImage image;
-    float nextScan;
+    float nextScan, pitShift, pitShiftTarget;
 
     void Build() {
         var cgo = new GameObject("NsgpVrHudCapture");
         DontDestroyOnLoad(cgo);
-        cgo.transform.position = new Vector3(0f, 30000f, 0f);
+        // Away from the track but near the origin, so canvas vertices keep full float precision.
+        cgo.transform.position = new Vector3(0f, -2000f, 0f);
         capture = cgo.AddComponent<Camera>();
         capture.stereoTargetEye = StereoTargetEyeMask.None;
         capture.clearFlags = CameraClearFlags.SolidColor;
@@ -80,25 +84,69 @@ internal sealed class HudPanel : MonoBehaviour {
             capture.targetTexture = rt;
             image.texture = rt;
         }
-        if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; Scan(); }
+        if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.2f; Scan(); }
         Layout();
     }
 
-    // Redirect every active overlay canvas of the player's racing context.
     void Scan() {
         var f = GameState.Follow;
         if (f == null || f.racingContext == null) return;
-        int mask = 0;
-        foreach (var cv in f.racingContext.GetComponentsInChildren<Canvas>(false)) {
-            if (!cv.isRootCanvas || cv.renderMode != RenderMode.ScreenSpaceOverlay) continue;
-            redirected.Add(new Saved { canvas = cv, mode = cv.renderMode, cam = cv.worldCamera, plane = cv.planeDistance });
-            cv.renderMode = RenderMode.ScreenSpaceCamera;
-            cv.worldCamera = capture;
-            cv.planeDistance = 1f;
-            Plugin.Log($"[NSGPVR] HUD canvas redirected: {cv.name} (layer {cv.gameObject.layer})");
+        var rc = f.racingContext;
+        var pitCam = rc.pitCamera;
+        foreach (var cv in rc.GetComponentsInChildren<Canvas>(false)) {
+            if (!cv.isRootCanvas) continue;
+            if (cv.renderMode == RenderMode.ScreenSpaceOverlay) Redirect(cv);
+            else if (cv.renderMode == RenderMode.ScreenSpaceCamera && pitCam != null && cv.worldCamera == pitCam) Redirect(cv);
         }
+        var menus = GameState.RaceMenus;
+        if (menus != null)
+            foreach (var cv in menus.GetComponentsInChildren<Canvas>(false)) {
+                if (!cv.isRootCanvas || cv.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                var top = TopUnder(cv.transform, menus.transform);
+                if (top == "PauseMenu" || GameState.IsScreenMenu(top)) continue;
+                Redirect(cv);
+            }
+        int mask = 0;
         foreach (var s in redirected) if (s.canvas != null) mask |= 1 << s.canvas.gameObject.layer;
         capture.cullingMask = mask;
+        pitShiftTarget = VrRig.I.PitView != null ? PitContentShift(pitCam) : 0f;
+    }
+
+    void Redirect(Canvas cv) {
+        redirected.Add(new Saved { canvas = cv, mode = cv.renderMode, cam = cv.worldCamera, plane = cv.planeDistance });
+        cv.renderMode = RenderMode.ScreenSpaceCamera;
+        cv.worldCamera = capture;
+        cv.planeDistance = 1f;
+        Plugin.Log($"[NSGPVR] HUD canvas redirected: {cv.transform.parent?.name}/{cv.name} (layer {cv.gameObject.layer})");
+    }
+
+    static string TopUnder(Transform t, Transform root) {
+        while (t.parent != null && t.parent != root) t = t.parent;
+        return t.name;
+    }
+
+    // The flat game puts the pit minigame to one side of the car. In the cockpit it should be ahead:
+    // returns how far (fraction of the panel width) to slide the panel so the pit UI is centred.
+    float PitContentShift(Camera pitCam) {
+        float minX = 1f, maxX = 0f;
+        var corners = new Vector3[4];
+        foreach (var s in redirected) {
+            if (s.canvas == null || s.cam != pitCam || !s.canvas.isActiveAndEnabled) continue;
+            var canvasRt = (RectTransform)s.canvas.transform;
+            float canvasW = canvasRt.rect.width;
+            foreach (var g in s.canvas.GetComponentsInChildren<Graphic>(false)) {
+                if (!g.enabled || g.color.a < 0.05f || g.canvasRenderer.GetInheritedAlpha() < 0.05f) continue;
+                var r = g.rectTransform;
+                if (r.rect.width * r.lossyScale.x > 0.8f * canvasW * canvasRt.lossyScale.x) continue;   // full-screen backdrops
+                r.GetWorldCorners(corners);
+                foreach (var c in corners) {
+                    float x = capture.WorldToViewportPoint(c).x;
+                    minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+                }
+            }
+        }
+        if (maxX <= minX) return 0f;
+        return 0.5f - Mathf.Clamp01((minX + maxX) * 0.5f);
     }
 
     void Restore() {
@@ -110,6 +158,7 @@ internal sealed class HudPanel : MonoBehaviour {
         }
         if (redirected.Count > 0) Plugin.Log($"[NSGPVR] HUD canvases restored: {redirected.Count}");
         redirected.Clear();
+        pitShift = pitShiftTarget = 0f;
     }
 
     // Panel in the rig's frame (follows the car's heading, not the head), sized in metres.
@@ -120,7 +169,8 @@ internal sealed class HudPanel : MonoBehaviour {
         var t = (RectTransform)panel.transform;
         t.sizeDelta = new Vector2(1000f, 1000f * aspect);
         t.localScale = Vector3.one * (c.HudWidth.Value / 1000f / scale);
-        t.localPosition = new Vector3(0f, c.HudHeight.Value, c.HudDistance.Value) / scale;
+        pitShift = Mathf.MoveTowards(pitShift, pitShiftTarget, Time.unscaledDeltaTime * 2f);
+        t.localPosition = new Vector3(pitShift * c.HudWidth.Value, c.HudHeight.Value, c.HudDistance.Value) / scale;
         t.localRotation = Quaternion.Euler(c.HudTilt.Value, 0f, 0f);
     }
 }
