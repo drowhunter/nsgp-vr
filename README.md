@@ -1,0 +1,77 @@
+# New Star GP VR (NSGPVR)
+
+BepInEx 5 plugin that adds OpenXR VR to New Star GP (Unity 2022.3, Mono, D3D11).
+
+- **Menus, management, intro and podium cameras, pause:** a virtual screen in front of you, showing the game window.
+- **In a race (FollowCam):** a full 6DOF stereo view that rides with the race camera, yaw only by default. Every camera config works: chase cameras, onboard and TV.
+- **Race HUD:** a floating panel in front of the seat.
+
+The desktop window keeps showing the normal flat game.
+
+## How it works
+
+The game ships without XR, so the plugin starts Unity's own OpenXR plugin at runtime. It uses XR Management and OpenXR, recompiled by [uuvr](../../uuvr) (GPL-3). The plugin owns one stereo camera:
+
+- **Screen mode:** the camera sits in an empty space and looks at a panel. Each frame a command buffer copies the window's back buffer onto that panel. `ScreenCapture` reads the wrong region while XR runs, so the mod doesn't use it.
+- **Race mode** (`TWK.CameraState == "Race"`, FollowCam active, not paused): the camera is placed at the FollowCam position with its yaw, and the head pose moves it in 6DOF. It copies the game camera's culling mask, clear flags and clip planes. The game camera itself is untouched, and nothing in `FollowCam` is patched, so it coexists with NsgpWheel's camera transpiler.
+- **Flat game cameras:** every game camera is forced to `stereoTargetEye = None`, with its aspect reset. Otherwise Unity hands the eye texture's size and FOV to the game's layout code, which squashes the UI.
+- **HUD:** the racing context's Screen Space Overlay canvases are switched to a flat capture camera that renders into a transparent texture. A second stereo camera draws that texture after the scene. Everything is restored when the race view ends.
+
+## Keys (BepInEx/config/local.nsgp.vr.cfg)
+
+| Key | Action |
+|---|---|
+| F12 | Recenter |
+| F9 | Race view: 6DOF / virtual screen |
+| F10 | Dump every camera and canvas to the log |
+
+The config file also holds screen distance and size, HUD distance, size and tilt, seat offsets, world scale, render scale, pitch-follow and position smoothing.
+
+## Build and deploy
+
+```powershell
+./build.ps1 -Deploy
+```
+
+The build compiles against `..\New Star GP\release\NSGP_Data\Managed`. On the first build it compiles the uuvr XR assemblies into `lib\xr`. It packages these files:
+
+- `BepInEx\plugins\NSGPVR\` (plugin and XR assemblies)
+- `NSGP_Data\Plugins\x86_64\UnityOpenXR.dll` and `openxr_loader.dll`
+- `NSGP_Data\UnitySubsystems\UnityOpenXR\UnitySubsystemsManifest.json`
+
+Deploy never overwrites an existing BepInEx loader file that differs.
+
+## Automated tests (no headset, no hands)
+
+The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
+
+- **xrsim** is the headless OpenXR runtime. The game is launched with `XR_RUNTIME_JSON` pointing at it. Lucid and OBS Mirror API layers are disabled for that process.
+- **ViGEm** provides a virtual Xbox pad that drives the menus and the car.
+- **Mod test hooks:**
+  - `BepInEx\nsgpvr_state.json` holds the state, updated once a second.
+  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`.
+
+```powershell
+./tests/smoke.ps1
+```
+
+```powershell
+./tests/race.ps1
+```
+
+- `smoke.ps1` checks that OpenXR started, the head is tracked, the mode is Screen, and the virtual screen shows the window.
+- `race.ps1` goes title → Hot Lap → race, then checks:
+  - stereo eyes
+  - head-move parallax
+  - the view following the car
+  - HUD canvases redirected and restored
+  - all 7 camera configs
+  - pause → Screen and resume → Race
+
+  It quits before a lap can finish, because Hot Lap times post to Steam leaderboards. Artifacts (eye dumps, screenshots) go to `build\test\<run>\`.
+
+xrsim needed two additions for Unity's OpenXR plugin: `XR_KHR_win32_convert_performance_counter_time` and `xrGetViewConfigurationProperties`. Both are in `vr-mod\tools\xrsim\xrsim.cpp`.
+
+## Still for a headset
+
+Comfort, world scale, HUD legibility at real resolution, and frame pacing on real hardware (MultiPass at render scale 1.0) need a check in the headset.

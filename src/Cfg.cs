@@ -1,0 +1,54 @@
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace NsgpVr {
+internal sealed class Cfg {
+    // General
+    public readonly ConfigEntry<bool> Enabled;
+    public readonly ConfigEntry<float> RenderScale;
+    public readonly ConfigEntry<KeyCode> RecenterKey, ToggleRaceVrKey, DumpKey;
+    // Virtual screen
+    public readonly ConfigEntry<float> ScreenDistance, ScreenWidth, ScreenHeight;
+    public readonly ConfigEntry<bool> ScreenFlipY;
+    public readonly ConfigEntry<Color> ScreenBackground;
+    // Race view
+    public readonly ConfigEntry<bool> RaceVr, FollowPitch;
+    public readonly ConfigEntry<float> WorldScale, SeatUp, SeatForward, PositionSmoothing;
+    // HUD
+    public readonly ConfigEntry<bool> HudPanel;
+    public readonly ConfigEntry<float> HudDistance, HudWidth, HudHeight, HudTilt;
+    // Debug
+    public readonly ConfigEntry<bool> StatusFile, VerboseLog, NoXr;
+
+    public Cfg(ConfigFile c) {
+        Enabled = c.Bind("General", "Enabled", true, "Start OpenXR when the game starts.");
+        RenderScale = c.Bind("General", "RenderScale", 1f, new ConfigDescription("Eye texture resolution scale.", new AcceptableValueRange<float>(0.5f, 2f)));
+        RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F12, "Recenter the view.");
+        ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F9, "Switch the race view between 6DOF and the virtual screen.");
+        DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
+
+        ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");
+        ScreenWidth = c.Bind("VirtualScreen", "Width", 3.2f, "Metres; height follows the window's aspect ratio.");
+        ScreenHeight = c.Bind("VirtualScreen", "Height", 0f, "Metres above eye level of the screen centre.");
+        ScreenFlipY = c.Bind("VirtualScreen", "FlipY", true, "Flip the captured window vertically (needed on Direct3D).");
+        ScreenBackground = c.Bind("VirtualScreen", "Background", new Color(0.02f, 0.02f, 0.03f, 1f), "Colour around the screen.");
+
+        RaceVr = c.Bind("Race", "Enabled", true, "Use the 6DOF stereo view for the race camera.");
+        FollowPitch = c.Bind("Race", "FollowPitch", false, "Let the view pitch with the camera (off: yaw only, more comfortable).");
+        WorldScale = c.Bind("Race", "WorldScale", 1f, new ConfigDescription("Head movement scale; above 1 makes the world feel smaller.", new AcceptableValueRange<float>(0.1f, 10f)));
+        SeatUp = c.Bind("Race", "SeatUp", 0f, "Raise or lower the view (game units).");
+        SeatForward = c.Bind("Race", "SeatForward", 0f, "Move the view forward or back (game units).");
+        PositionSmoothing = c.Bind("Race", "PositionSmoothing", 0f, new ConfigDescription("0 follows the camera exactly; higher smooths bumps.", new AcceptableValueRange<float>(0f, 0.95f)));
+
+        HudPanel = c.Bind("HUD", "Enabled", true, "Show the race HUD on a floating panel.");
+        HudDistance = c.Bind("HUD", "Distance", 1.6f, "Metres in front of you.");
+        HudWidth = c.Bind("HUD", "Width", 2.0f, "Metres.");
+        HudHeight = c.Bind("HUD", "Height", -0.15f, "Metres relative to eye level.");
+        HudTilt = c.Bind("HUD", "Tilt", 5f, "Degrees the panel leans back.");
+
+        StatusFile = c.Bind("Debug", "StatusFile", true, "Write BepInEx/nsgpvr_state.json once a second (used by the test scripts).");
+        VerboseLog = c.Bind("Debug", "VerboseLog", true, "Log a status line once a second.");
+        NoXr = c.Bind("Debug", "NoXr", false, "Skip OpenXR but keep the test hooks (baseline screenshots).");
+    }
+}
+}

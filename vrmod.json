@@ -1,0 +1,6 @@
+{
+  "game_dir": "D:/Modding/NSGPMod/New Star GP/release",
+  "exe": "NSGP.exe",
+  "work_dir": "build/vrmod",
+  "openxr_runtime_json": "D:/Modding/vr-mod/tools/xrsim/bin/x64/xrsim.json"
+}
