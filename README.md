@@ -15,7 +15,10 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Screen mode:** the camera sits in an empty space and looks at a panel. Each frame a command buffer copies the window's back buffer onto that panel. `ScreenCapture` reads the wrong region while XR runs, so the mod doesn't use it.
 - **Race mode** (`TWK.CameraState == "Race"`, FollowCam active, not paused): the camera is placed at the FollowCam position with its yaw, and the head pose moves it in 6DOF. It copies the game camera's culling mask, clear flags and clip planes. The game camera itself is untouched, and nothing in `FollowCam` is patched, so it coexists with NsgpWheel's camera transpiler.
 - **Flat game cameras:** every game camera is forced to `stereoTargetEye = None`, with its aspect reset. Otherwise Unity hands the eye texture's size and FOV to the game's layout code, which squashes the UI.
-- **HUD:** the racing context's Screen Space Overlay canvases are switched to a flat capture camera that renders into a transparent texture. A second stereo camera draws that texture after the scene. Everything is restored when the race view ends.
+- **HUD:** these canvases are switched to a flat capture camera that renders into a transparent texture: the racing context's Screen Space Overlay canvases, its pit minigame canvases, and RaceMenus hints such as the quick start prompt. A second stereo camera draws that texture after the scene. Everything is restored when the race view ends.
+- **Race menus:** full-screen menus that open while the race camera is still live (results, finance, leaderboards, interstitials) switch the headset to the virtual screen.
+- **Pit stop:** the view stays in the car. The VR eye uses the pit camera's layers, and the minigame UI goes on the HUD panel, slid so it sits straight ahead.
+- **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
 ## Keys (BepInEx/config/local.nsgp.vr.cfg)
 
@@ -49,7 +52,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 - **ViGEm** provides a virtual Xbox pad that drives the menus and the car.
 - **Mod test hooks:**
   - `BepInEx\nsgpvr_state.json` holds the state, updated once a second.
-  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`.
+  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`, `pitview on|off`, `helmet on|off`, `hidehelmet on|off`, `uiobj <path> on|off`.
 
 ```powershell
 ./tests/smoke.ps1
@@ -57,6 +60,10 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 
 ```powershell
 ./tests/race.ps1
+```
+
+```powershell
+./tests/inrace.ps1
 ```
 
 - `smoke.ps1` checks that OpenXR started, the head is tracked, the mode is Screen, and the virtual screen shows the window.
@@ -68,7 +75,9 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - all 7 camera configs
   - pause → Screen and resume → Race
 
-  It quits before a lap can finish, because Hot Lap times post to Steam leaderboards. Artifacts (eye dumps, screenshots) go to `build\test\<run>\`.
+- `inrace.ps1` checks the loading screen on the virtual screen, a hint on the HUD panel, a race menu switching to the virtual screen and back, and the pit view (pit camera, minigame UI on the panel, helmet hidden from the VR eye). It opens these with the test hooks, without running the game's pit logic.
+
+  Both race tests quit before a lap can finish, because Hot Lap times post to Steam leaderboards. Artifacts (eye dumps, screenshots) go to `build\test\<run>\`.
 
 xrsim needed two additions for Unity's OpenXR plugin: `XR_KHR_win32_convert_performance_counter_time` and `xrGetViewConfigurationProperties`. Both are in `vr-mod\tools\xrsim\xrsim.cpp`.
 
