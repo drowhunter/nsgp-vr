@@ -36,6 +36,7 @@ internal sealed class VrRig : MonoBehaviour {
     HudPanel hud;
     Mirrors mirrors;
     internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
+    internal void SaveMirrors(string prefix) { if (mirrors != null) mirrors.Save(prefix); }
     Vector3 recenterPos;
     float recenterYaw;
     bool needRecenter = true, raceToggledOff, mirrorSet;
@@ -321,7 +322,7 @@ internal sealed class VrRig : MonoBehaviour {
     }
 
 
-    static void SavePng(RenderTexture rt, string path) {
+    internal static void SavePng(RenderTexture rt, string path) {
         var prev = RenderTexture.active;
         RenderTexture.active = rt;
         var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);

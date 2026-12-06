@@ -50,8 +50,10 @@ internal sealed class Mirrors : MonoBehaviour {
         }
     }
 
-    // Camera at the head's mirror image behind the glass, frustum through the glass (generalised
-    // perspective projection), near plane on the glass so the housing doesn't block the view.
+    // Camera at the head's mirror image behind the glass, looking along the reflected ray through the
+    // glass centre, turned outward and with a wider field of view than a flat mirror (a flat glass this
+    // small mostly shows the car's own sidepod). The near plane sits at the glass so the housing doesn't
+    // block the view.
     bool Place(Glass g, Vector3 head, Camera eye) {
         var t = carRoot;
         var n = t.TransformDirection(g.normal);
@@ -59,22 +61,26 @@ internal sealed class Mirrors : MonoBehaviour {
         float dist = Vector3.Dot(head - p, n);
         if (dist < 0.02f) return false;   // behind the glass
         var e = head - 2f * dist * n;
-        var vr = t.TransformDirection(g.right); var vu = t.TransformDirection(g.up);
-        var pa = p - vr * (g.width * 0.5f) - vu * (g.height * 0.5f);
-        var pb = pa + vr * g.width;
-        var pc = pa + vu * g.height;
+        var vu = t.up;
+        var ray = p - e;
+        float along = ray.magnitude;
+        // The glass sits below eye level, so the reflected ray points at the road: level it with the car
+        // (plus the tilt setting), then turn it outward, towards the car's outside (car-local -x for the
+        // left mirror).
+        var flat = Vector3.ProjectOnPlane(ray, vu);
+        if (flat.sqrMagnitude < 1e-6f) flat = ray;
+        flat.Normalize();
+        var side = Vector3.Cross(vu, flat);
+        float outward = Mathf.Clamp(Plugin.C.MirrorOutward.Value, -30f, 60f) * (g.center.x < 0f ? 1f : -1f);
+        var dir = Quaternion.AngleAxis(outward, vu) * Quaternion.AngleAxis(-Mathf.Clamp(Plugin.C.MirrorTilt.Value, -30f, 30f), side) * flat;
         var cam = g.cam;
-        cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(n, vu));
-        float d = dist;
-        float near = Mathf.Max(0.01f, d - 0.002f), far = 1500f;
-        float l = Vector3.Dot(vr, pa - e) * near / d, r = Vector3.Dot(vr, pb - e) * near / d;
-        float b = Vector3.Dot(vu, pa - e) * near / d, top = Vector3.Dot(vu, pc - e) * near / d;
-        // Widening scales the frustum about the glass centre, like a convex mirror.
-        float widen = Mathf.Clamp(Plugin.C.MirrorWidening.Value, 1f, 4f);
-        float mx = (l + r) * 0.5f, my = (b + top) * 0.5f;
-        l = mx + (l - mx) * widen; r = mx + (r - mx) * widen; b = my + (b - my) * widen; top = my + (top - my) * widen;
-        cam.nearClipPlane = near; cam.farClipPlane = far;
-        cam.projectionMatrix = Matrix4x4.Frustum(l, r, b, top, near, far);
+        cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(dir, vu));
+        cam.ResetProjectionMatrix();
+        cam.aspect = g.width / g.height;
+        float hfov = Mathf.Clamp(Plugin.C.MirrorFov.Value, 10f, 120f) * Mathf.Deg2Rad;
+        cam.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(hfov * 0.5f) / cam.aspect) * Mathf.Rad2Deg;
+        cam.nearClipPlane = Mathf.Max(0.01f, along - 0.03f);
+        cam.farClipPlane = 1500f;
         cam.cullingMask = eye.cullingMask & ~(1 << QuadLayer) & ~(1 << VrRig.Layer);
         cam.clearFlags = eye.clearFlags;
         cam.backgroundColor = eye.backgroundColor;
@@ -110,6 +116,21 @@ internal sealed class Mirrors : MonoBehaviour {
         mr.sharedMaterial = g.mat;
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         mr.receiveShadows = false;
+    }
+
+    // Test hook: each mirror's picture as <prefix>_<n>.png (left mirror first).
+    internal void Save(string prefix) {
+        int i = 0;
+        foreach (var g in glasses) {
+            if (g.rt == null) continue;
+            var prev = RenderTexture.active;
+            RenderTexture.active = g.rt;
+            var tex = new Texture2D(g.rt.width, g.rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, g.rt.width, g.rt.height), 0, 0);
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes($"{prefix}_{i++}.png", tex.EncodeToPNG());
+            Destroy(tex);
+        }
     }
 
     void Show(bool on) {

@@ -174,6 +174,7 @@ internal sealed class Status : MonoBehaviour {
                 case "tree": { var sp2 = arg.LastIndexOf(' '); int d; if (sp2 > 0 && int.TryParse(arg.Substring(sp2 + 1), out d)) Diag.Tree(arg.Substring(0, sp2), d); else Diag.Tree(arg, 3); break; }
                 case "sky": Diag.Sky(); break;
                 case "test": break;   // marks the session as a test run
+                case "mirrorshot": VrRig.I?.SaveMirrors(arg); break;
                 case "carobj": Diag.CarObj(arg); break;
                 // Runs the game's own mid-race pit stop (transition, car animation, minigame).
                 case "pitstop": {

@@ -20,7 +20,7 @@ internal sealed class Cfg {
     // Mirrors
     public readonly ConfigEntry<bool> Mirrors;
     public readonly ConfigEntry<int> MirrorResolution;
-    public readonly ConfigEntry<float> MirrorWidening;
+    public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
     // Debug
     public readonly ConfigEntry<bool> StatusFile, VerboseLog, NoXr;
 
@@ -52,7 +52,9 @@ internal sealed class Cfg {
 
         Mirrors = c.Bind("Mirrors", "Enabled", true, "Working side mirrors in the cockpit view.");
         MirrorResolution = c.Bind("Mirrors", "Resolution", 384, new ConfigDescription("Width in pixels of each mirror's picture.", new AcceptableValueRange<int>(64, 2048)));
-        MirrorWidening = c.Bind("Mirrors", "Widening", 2f, new ConfigDescription("Field of view multiplier, like a convex mirror (1 = flat mirror).", new AcceptableValueRange<float>(1f, 4f)));
+        MirrorFov = c.Bind("Mirrors", "FieldOfView", 60f, new ConfigDescription("Horizontal field of view of each mirror in degrees (a flat mirror of this size shows about 10).", new AcceptableValueRange<float>(10f, 120f)));
+        MirrorTilt = c.Bind("Mirrors", "Tilt", -2f, new ConfigDescription("Degrees each mirror's view looks up (positive) or down (negative) from level.", new AcceptableValueRange<float>(-30f, 30f)));
+        MirrorOutward = c.Bind("Mirrors", "Outward", 20f, new ConfigDescription("Degrees each mirror's view is turned outward, away from the car's own sidepods.", new AcceptableValueRange<float>(-30f, 60f)));
 
         StatusFile = c.Bind("Debug", "StatusFile", true, "Write BepInEx/nsgpvr_state.json once a second (used by the test scripts).");
         VerboseLog = c.Bind("Debug", "VerboseLog", true, "Log a status line once a second.");
