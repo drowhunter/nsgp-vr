@@ -21,15 +21,19 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Side mirrors:** the mod finds the two mirror glasses on the player car's chassis mesh. Each gets a camera at the head's reflection in the glass. It looks along the reflected ray through the glass centre, levelled to the horizon (the glass is below eye level), turned outward, and with a wide field of view (a flat glass this size mostly shows the car's own sidepod). The picture is drawn on the glass, seen only by the VR eye, and rendered only from the cockpit.
 - **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
+- **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, with its near plane just past the car's tail, and the picture is shown flipped like a mirror. It is hidden in the pits.
+- **Settings menu:** F8 opens a panel in front of you, in the virtual screen and in the race view. Up/Down (numpad 8/2) pick a setting, Left/Right (numpad 4/6) change it (hold to repeat), Enter toggles, Backspace resets to the default. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
+
 ## Keys (BepInEx/config/local.nsgp.vr.cfg)
 
 | Key | Action |
 |---|---|
+| F8 | Settings menu |
 | F12 | Recenter |
 | F9 | Race view: 6DOF / virtual screen |
 | F10 | Dump every camera and canvas to the log |
 
-The config file also holds screen distance and size, HUD distance, size and tilt, seat offsets, world scale, render scale, pitch-follow, position smoothing, and the mirrors (on/off, resolution, field of view, outward angle, tilt).
+The config file also holds screen distance and size, HUD distance, size and tilt, seat offsets, world scale, render scale, pitch-follow, position smoothing, the side mirrors (on/off, resolution, field of view, outward angle, tilt) and the rear-view mirror (on/off, width, height above the HUD, field of view, tilt, resolution).
 
 ## Build and deploy
 
@@ -53,7 +57,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 - **ViGEm** provides a virtual Xbox pad that drives the menus and the car.
 - **Mod test hooks:**
   - `BepInEx\nsgpvr_state.json` holds the state, updated once a second.
-  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`, `pitview on|off`, `helmet on|off`, `hidehelmet on|off`, `uiobj <path> on|off`, `pitstop` (the game's own pit stop, as the pit lane trigger runs it), `leavepit`, `tree <path> [depth]` (hierarchy with layers, renderers and cameras), `sky`, `carobj <file.obj>` (player chassis mesh and textures), `test` (no-op), `mirrorshot <prefix>` (each mirror's picture as PNG).
+  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`, `pitview on|off`, `helmet on|off`, `hidehelmet on|off`, `uiobj <path> on|off`, `pitstop` (the game's own pit stop, as the pit lane trigger runs it), `leavepit`, `tree <path> [depth]` (hierarchy with layers, renderers and cameras), `sky`, `carobj <file.obj>` (player chassis mesh and textures), `test` (no-op), `mirrorshot <prefix>` (each mirror's picture as PNG), `menu open|close|select <label>|change <n>|activate|reset`.
   - The first command of a session marks it as a test run. The mod then blocks the game's leaderboard upload (`LeaderboardImpl.RecordTime`) until the game quits.
 
 ```powershell
@@ -81,7 +85,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - all 7 camera configs
   - pause → Screen and resume → Race
 
-- `mirrors.ps1` checks both mirrors render in the cockpit view and saves their pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
+- `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens, saves a change and turns the mirrors off and on (putting every setting back). It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
 - `inrace.ps1` checks:
   - the loading screen on the virtual screen
   - a hint on the HUD panel

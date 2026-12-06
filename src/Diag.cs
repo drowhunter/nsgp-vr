@@ -174,6 +174,7 @@ internal sealed class Status : MonoBehaviour {
                 case "tree": { var sp2 = arg.LastIndexOf(' '); int d; if (sp2 > 0 && int.TryParse(arg.Substring(sp2 + 1), out d)) Diag.Tree(arg.Substring(0, sp2), d); else Diag.Tree(arg, 3); break; }
                 case "sky": Diag.Sky(); break;
                 case "test": break;   // marks the session as a test run
+                case "menu": VrRig.I?.MenuCommand(arg); break;
                 case "mirrorshot": VrRig.I?.SaveMirrors(arg); break;
                 case "carobj": Diag.CarObj(arg); break;
                 // Runs the game's own mid-race pit stop (transition, car animation, minigame).
@@ -255,7 +256,7 @@ internal sealed class Status : MonoBehaviour {
             $"\"mode\":\"{r.Mode}\",\"reason\":\"{r.ModeReason}\",\"cameraState\":\"{GameState.CameraState}\",\"raceState\":\"{GameState.RaceState}\"," +
             $"\"paused\":{GameState.RacePaused},\"followConfig\":{GameState.FollowConfig},\"follow\":{(f != null ? "true" : "false")}," +
             $"\"headValid\":{(r.HeadValid ? "true" : "false")},\"head\":[{r.HeadLocalPos.x:F3},{r.HeadLocalPos.y:F3},{r.HeadLocalPos.z:F3}]," +
-            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"fade\":{r.Fade:F2},\"fadePeak\":{r.TakeFadePeak():F2},\"mirrors\":{r.MirrorsActive},\"inBox\":{(r.CarInPitBox ? "true" : "false")},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
+            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"fade\":{r.Fade:F2},\"fadePeak\":{r.TakeFadePeak():F2},\"mirrors\":{r.MirrorsActive},\"rearView\":{(r.RearViewShowing ? "true" : "false")},\"settingsOpen\":{(r.MenuOpen ? "true" : "false")},\"inBox\":{(r.CarInPitBox ? "true" : "false")},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
         System.Threading.Thread.CurrentThread.CurrentCulture = old;
         try { File.WriteAllText(Path.Combine(Paths.BepInExRootPath, "nsgpvr_state.json"), json); } catch { }
     }

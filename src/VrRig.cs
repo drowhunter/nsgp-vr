@@ -35,6 +35,11 @@ internal sealed class VrRig : MonoBehaviour {
     UnityEngine.Rendering.CommandBuffer copyWindow;
     HudPanel hud;
     Mirrors mirrors;
+    RearView rearView;
+    Menu menu;
+    internal bool RearViewShowing => rearView != null && rearView.Showing;
+    internal bool MenuOpen => menu != null && menu.Open;
+    internal void MenuCommand(string arg) { menu?.Command(arg); }
     internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
     internal void SaveMirrors(string prefix) { if (mirrors != null) mirrors.Save(prefix); }
     Vector3 recenterPos;
@@ -71,6 +76,8 @@ internal sealed class VrRig : MonoBehaviour {
         Build();
         hud = gameObject.AddComponent<HudPanel>();
         mirrors = gameObject.AddComponent<Mirrors>();
+        rearView = gameObject.AddComponent<RearView>();
+        menu = gameObject.AddComponent<Menu>();
         gameObject.AddComponent<Status>();
         Application.onBeforeRender += OnBeforeRender;
         SetMode(Mode.Screen, "startup");

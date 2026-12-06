@@ -38,6 +38,8 @@ internal sealed class Mirrors : MonoBehaviour {
         var mesh = mf != null ? mf.sharedMesh : null;
         if (mesh != analysed || car.transform != carRoot) { Clear(); analysed = mesh; carRoot = car.transform; if (mesh != null) Find(mesh, chassis, carRoot); }
         if (glasses.Count == 0) { Show(false); return; }
+        // Resolution changed (settings menu): rebuild the pictures.
+        if (glasses[0].rt != null && glasses[0].rt.width != Mathf.Clamp(Plugin.C.MirrorResolution.Value, 64, 2048)) { Clear(); analysed = null; return; }
 
         // Only from the cockpit: a chase camera is too far away to see the mirrors.
         var head = rig.Eye.transform.position;

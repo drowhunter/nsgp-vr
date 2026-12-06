@@ -40,7 +40,7 @@ try {
     $refs = @('mscorlib','System','System.Core','netstandard','Assembly-CSharp','Rewired_Core','Unity.TextMeshPro',
         'UnityEngine','UnityEngine.CoreModule','UnityEngine.IMGUIModule','UnityEngine.InputLegacyModule',
         'UnityEngine.UIModule','UnityEngine.UI','UnityEngine.XRModule','UnityEngine.VRModule','UnityEngine.SubsystemsModule',
-        'UnityEngine.ScreenCaptureModule','UnityEngine.JSONSerializeModule','UnityEngine.ImageConversionModule','UnityEngine.AnimationModule','UnityEngine.PhysicsModule') |
+        'UnityEngine.ScreenCaptureModule','UnityEngine.JSONSerializeModule','UnityEngine.ImageConversionModule','UnityEngine.AnimationModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule') |
         Where-Object { Test-Path "$managed\$_.dll" } | ForEach-Object { "/reference:$managed\$_.dll" }
     dotnet $csc /nologo /deterministic+ /target:library /nostdlib+ /optimize+ /langversion:latest /nowarn:CS0436 `
         "/out:$plugin\NSGPVR.dll" "/reference:$core\BepInEx.dll" "/reference:$core\0Harmony.dll" `

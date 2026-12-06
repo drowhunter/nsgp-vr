@@ -6,7 +6,7 @@ internal sealed class Cfg {
     // General
     public readonly ConfigEntry<bool> Enabled;
     public readonly ConfigEntry<float> RenderScale;
-    public readonly ConfigEntry<KeyCode> RecenterKey, ToggleRaceVrKey, DumpKey;
+    public readonly ConfigEntry<KeyCode> RecenterKey, ToggleRaceVrKey, DumpKey, MenuKey;
     // Virtual screen
     public readonly ConfigEntry<float> ScreenDistance, ScreenWidth, ScreenHeight;
     public readonly ConfigEntry<bool> ScreenFlipY;
@@ -21,6 +21,10 @@ internal sealed class Cfg {
     public readonly ConfigEntry<bool> Mirrors;
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
+    // Rear-view mirror
+    public readonly ConfigEntry<bool> RearView;
+    public readonly ConfigEntry<int> RearViewResolution;
+    public readonly ConfigEntry<float> RearViewWidth, RearViewFov, RearViewTilt, RearViewGap;
     // Debug
     public readonly ConfigEntry<bool> StatusFile, VerboseLog, NoXr;
 
@@ -29,6 +33,7 @@ internal sealed class Cfg {
         RenderScale = c.Bind("General", "RenderScale", 1f, new ConfigDescription("Eye texture resolution scale.", new AcceptableValueRange<float>(0.5f, 2f)));
         RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F12, "Recenter the view.");
         ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F9, "Switch the race view between 6DOF and the virtual screen.");
+        MenuKey = c.Bind("General", "MenuKey", KeyCode.F8, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
         DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
 
         ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");
@@ -55,6 +60,13 @@ internal sealed class Cfg {
         MirrorFov = c.Bind("Mirrors", "FieldOfView", 60f, new ConfigDescription("Horizontal field of view of each mirror in degrees (a flat mirror of this size shows about 10).", new AcceptableValueRange<float>(10f, 120f)));
         MirrorTilt = c.Bind("Mirrors", "Tilt", -2f, new ConfigDescription("Degrees each mirror's view looks up (positive) or down (negative) from level.", new AcceptableValueRange<float>(-30f, 30f)));
         MirrorOutward = c.Bind("Mirrors", "Outward", 20f, new ConfigDescription("Degrees each mirror's view is turned outward, away from the car's own sidepods.", new AcceptableValueRange<float>(-30f, 60f)));
+
+        RearView = c.Bind("RearView", "Enabled", true, "Floating rear-view mirror above the race HUD.");
+        RearViewWidth = c.Bind("RearView", "Width", 0.7f, new ConfigDescription("Metres.", new AcceptableValueRange<float>(0.2f, 2f)));
+        RearViewGap = c.Bind("RearView", "Height", 0.05f, new ConfigDescription("Metres between the top of the HUD and the mirror.", new AcceptableValueRange<float>(-1f, 1f)));
+        RearViewFov = c.Bind("RearView", "FieldOfView", 60f, new ConfigDescription("Horizontal field of view in degrees.", new AcceptableValueRange<float>(20f, 140f)));
+        RearViewTilt = c.Bind("RearView", "Tilt", -2f, new ConfigDescription("Degrees the view looks up (positive) or down (negative) from level.", new AcceptableValueRange<float>(-30f, 30f)));
+        RearViewResolution = c.Bind("RearView", "Resolution", 768, new ConfigDescription("Width in pixels of the picture.", new AcceptableValueRange<int>(128, 2048)));
 
         StatusFile = c.Bind("Debug", "StatusFile", true, "Write BepInEx/nsgpvr_state.json once a second (used by the test scripts).");
         VerboseLog = c.Bind("Debug", "VerboseLog", true, "Log a status line once a second.");
