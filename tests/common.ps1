@@ -69,6 +69,7 @@ function Img-Stats([string]$A) {
 function Enter-HotLap([scriptblock]$OnLoading) {
     Start-GameXrsim
     Wait-State { param($s) $s.xr -and $s.headValid } 90 'OpenXR' | Out-Null
+    Send-Cmd 'test'   # the mod blocks leaderboard uploads for the rest of a test session
     Start-Sleep 8
     Invoke-VrMod game focus | Out-Null
     # Title -> main menu -> Hot Lap (third entry) -> team -> event -> confirm.

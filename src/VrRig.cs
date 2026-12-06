@@ -34,6 +34,8 @@ internal sealed class VrRig : MonoBehaviour {
     RenderTexture screenRT;
     UnityEngine.Rendering.CommandBuffer copyWindow;
     HudPanel hud;
+    Mirrors mirrors;
+    internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
     Vector3 recenterPos;
     float recenterYaw;
     bool needRecenter = true, raceToggledOff, mirrorSet;
@@ -42,6 +44,9 @@ internal sealed class VrRig : MonoBehaviour {
     Vector3 smoothPos;
     Camera raceSource;
     internal Camera PitView;   // the pit stop camera while the pit minigame is up
+    Vector3 seatLocal, seatFwd;
+    Transform seatCar;
+    int seatConfig = -2;
     Renderer[] hiddenHelmet, helmetRenderers;
     GameObject helmetObj;
     internal bool HelmetHiding = true;
@@ -64,6 +69,7 @@ internal sealed class VrRig : MonoBehaviour {
         Xr.SetDeviceOrigin();
         Build();
         hud = gameObject.AddComponent<HudPanel>();
+        mirrors = gameObject.AddComponent<Mirrors>();
         gameObject.AddComponent<Status>();
         Application.onBeforeRender += OnBeforeRender;
         SetMode(Mode.Screen, "startup");
@@ -73,6 +79,9 @@ internal sealed class VrRig : MonoBehaviour {
     void OnApplicationQuit() { Xr.Stop(); }
 
     internal int HudCanvases => hud != null ? hud.Redirected : 0;
+    internal float Fade => hud != null ? hud.Fade : 0f;
+    internal bool CarInPitBox => hud != null && hud.CarInPitBox;
+    internal float TakeFadePeak() { if (hud == null) return 0f; var p = hud.FadePeak; hud.FadePeak = 0f; return p; }
     internal void RefreshHud() { if (hud != null) hud.OnMode(Mode); }
     internal void Recenter() { needRecenter = true; Plugin.Log("recenter"); }
     internal void SetRaceToggle(bool on) { raceToggledOff = !on; Plugin.Log("race VR " + (on ? "on" : "off")); }
@@ -205,26 +214,48 @@ internal sealed class VrRig : MonoBehaviour {
         var f = GameState.Follow;
         if (f == null || raceSource == null) return;
         var t = f.transform;
+        var pos = t.position;
         var fwd = t.forward;
+        PitView = GameState.PitCam(f);
+        // In the pit stop the game pins the car in place but keeps giving it a velocity, and the race
+        // camera, which leads the car by its velocity, drifts ahead of the nose. There, sit at the
+        // camera's usual place relative to the car (learned while racing) instead.
+        Transform car = null;
+        try { car = f.racingContext.vehicle != null ? f.racingContext.vehicle.transform : null; } catch { }
+        if (car != null) {
+            int cfg = GameState.FollowConfig;
+            if (PitView == null) {
+                var lp = car.InverseTransformPoint(pos); var lf = car.InverseTransformDirection(fwd);
+                if (cfg != seatConfig || car != seatCar) { seatLocal = lp; seatFwd = lf; seatConfig = cfg; seatCar = car; }
+                else { seatLocal = Vector3.Lerp(seatLocal, lp, 0.05f); seatFwd = Vector3.Lerp(seatFwd, lf, 0.05f); }
+            } else if (car == seatCar && cfg == seatConfig) {
+                pos = car.TransformPoint(seatLocal); fwd = car.TransformDirection(seatFwd);
+            }
+        }
         if (!Plugin.C.FollowPitch.Value) fwd.y = 0f;
         if (fwd.sqrMagnitude < 1e-6f) fwd = Rig.forward;
         var rot = Quaternion.LookRotation(fwd.normalized, Vector3.up);
-        var target = t.position + rot * new Vector3(0f, Plugin.C.SeatUp.Value, Plugin.C.SeatForward.Value);
+        var target = pos + rot * new Vector3(0f, Plugin.C.SeatUp.Value, Plugin.C.SeatForward.Value);
         float s = Plugin.C.PositionSmoothing.Value;
-        smoothPos = s > 0f ? Vector3.Lerp(target, smoothPos, s) : target;
+        // Teleports (into and out of the pit box) snap instead of gliding across the track.
+        smoothPos = s > 0f && (target - smoothPos).sqrMagnitude < 400f ? Vector3.Lerp(target, smoothPos, s) : target;
         Rig.SetPositionAndRotation(smoothPos, rot);
         Rig.localScale = Vector3.one * Plugin.C.WorldScale.Value;
 
         // Draw what the game camera draws. During a pit stop the game renders through its pit camera,
         // which also shows the pit crew layer; its UI goes to the HUD panel instead.
-        PitView = GameState.PitCam(f);
+        // The pit camera looks down at the car and leaves out the sky dome (FarScenery); in the headset you
+        // can look up, and without the dome the race camera's background colour (green on some tracks)
+        // fills the sky. Keep the dome, and the race camera's clear, in the pits too.
+        var look = raceSource;
         if (PitView != null) {
             int ui = LayerMask.GetMask("UI", "LateUI");
-            Eye.cullingMask = PitView.cullingMask & ~ui & ~(1 << Layer);
+            Eye.cullingMask = (PitView.cullingMask | (raceSource.cullingMask & LayerMask.GetMask("FarScenery"))) & ~ui & ~(1 << Layer);
         } else
             Eye.cullingMask = raceSource.cullingMask & ~(1 << Layer);   // the HUD panel has its own overlay camera
-        Eye.clearFlags = raceSource.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : raceSource.clearFlags;
-        Eye.backgroundColor = raceSource.backgroundColor;
+        Eye.cullingMask |= 1 << Mirrors.QuadLayer;
+        Eye.clearFlags = look.clearFlags == CameraClearFlags.Nothing ? CameraClearFlags.Skybox : look.clearFlags;
+        Eye.backgroundColor = look.backgroundColor;
         Eye.nearClipPlane = Mathf.Min(raceSource.nearClipPlane, 0.1f);
         Eye.farClipPlane = raceSource.farClipPlane;
     }

@@ -40,29 +40,40 @@ Send-Cmd 'uiobj RaceMenus/Interstitial off'
 Wait-State { param($s) $s.mode -eq 'Race' } 10 'Race after the menu' | Out-Null
 Check $true 'race view back after the menu closes'
 
-# Pit stop view: pit camera live, minigame UI on the panel, still the 6DOF race view.
-$before = [int](Get-State).hudCanvases
-Send-Cmd 'pitview on'; Start-Sleep 2
+# Side mirrors in the cockpit view.
 $s = Get-State
-Check ($s.mode -eq 'Race' -and $s.pit) "pit view stays in the race view (pit=$($s.pit))"
+Check ($s.mirrors -eq 2) "both side mirrors render in the cockpit view ($($s.mirrors))"
+
+# A real pit stop (the game's own pit lane trigger flow): fade over the cut, then the cockpit in the
+# garage with the minigame UI on the panel.
+$before = [int](Get-State).hudCanvases
+Get-State | Out-Null
+Send-Cmd 'pitstop'
+$peak = 0.0
+$s = Wait-State { param($s) $script:peak = [math]::Max($script:peak, [double]$s.fadePeak); $s.pit -and $s.inBox -and $s.fade -lt 0.05 } 20 'car in the pit box'
+Check ($peak -gt 0.9) "view fades to black over the cut into the pits (peak $peak)"
+Check ($s.mode -eq 'Race') 'pit stop stays in the race view'
 Check ($s.hudCanvases -gt $before) "pit minigame UI redirected to the HUD panel ($before -> $($s.hudCanvases))"
+Check ($s.helmetHidden -gt 0) "helmet hidden from the VR eye while the game shows it ($($s.helmetHidden) renderers)"
+Start-Sleep 3
 Shot 'pit-window' | Out-Null
 $dp = Dump-Eyes 'pit'
 $m, $sd = (Img-Stats (Left $dp)).Split(' ')
 Check ([double]$sd -gt 10) "pit view renders (std $sd)"
-
-# Helmet: the game shows it in the pits; the onboard VR eye must not.
-Send-Cmd 'helmet on'; Start-Sleep 1.5
-$s = Get-State
-Check ($s.helmetHidden -gt 0) "helmet hidden from the VR eye while the game shows it ($($s.helmetHidden) renderers)"
-$dhm = Dump-Eyes 'pit-helmet-hidden'
 Send-Cmd 'hidehelmet off'; Start-Sleep 1.5
 $dhs = Dump-Eyes 'pit-helmet-shown'
 Send-Cmd 'hidehelmet on'
-Write-Host "eye difference helmet hidden vs shown: $(Compare-Img (Left $dhm) (Left $dhs))"
-Send-Cmd 'helmet off'; Send-Cmd 'pitview off'; Start-Sleep 2
-$s = Get-State
-Check ($s.mode -eq 'Race' -and -not $s.pit) 'pit view closed'
+Write-Host "eye difference helmet hidden vs shown: $(Compare-Img (Left $dp) (Left $dhs))"
+
+# Leave the pits: the car is teleported to the pit exit behind a blink.
+Get-State | Out-Null
+Send-Cmd 'leavepit'
+$peak = 0.0
+$s = Wait-State { param($s) $script:peak = [math]::Max($script:peak, [double]$s.fadePeak); -not $s.pit } 15 'out of the pits'
+Start-Sleep 1.5
+$s = Get-State; $script:peak = [math]::Max($script:peak, [double]$s.fadePeak)
+Check ($s.mode -eq 'Race' -and $peak -gt 0.5) "back on track in the race view, blinking over the cut (peak $peak)"
+Dump-Eyes 'pit-exit' | Out-Null
 
 # Leave without finishing a lap.
 Stop-Process -Name NSGP -Force

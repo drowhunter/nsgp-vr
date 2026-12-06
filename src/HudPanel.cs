@@ -15,13 +15,20 @@ namespace NsgpVr {
 internal sealed class HudPanel : MonoBehaviour {
     internal bool Visible;
     internal int Redirected => redirected.Count;
+    internal float Fade;   // 0..1 black over the whole view (pit entry and exit)
+    internal bool CarInPitBox;   // test hook
+    internal float FadePeak;     // test hook: highest fade since the last status write
 
-    struct Saved { public Canvas canvas; public RenderMode mode; public Camera cam; public float plane; }
+    struct Saved { public Canvas canvas; public RenderMode mode; public Camera cam; public float plane; public int meshLayers; }
     readonly List<Saved> redirected = new List<Saved>();
     Camera capture, overlayEye;
     RenderTexture rt;
     Canvas panel;
     RawImage image;
+    Image fadeImage;
+    bool raceOn, wipeDark, wasPit;
+    Transform wipeRoot;
+    Animator wipeAnim;
     float nextScan, pitShift, pitShiftTarget;
 
     void Build() {
@@ -63,12 +70,36 @@ internal sealed class HudPanel : MonoBehaviour {
         var r = (RectTransform)igo.transform;
         r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
         pgo.SetActive(false);
+
+        // Full-view fade, just in front of the eyes, drawn over the panel.
+        var fgo = new GameObject("NsgpVrFade", typeof(RectTransform));
+        fgo.layer = VrRig.Layer;
+        fgo.transform.SetParent(rig.Eye.transform, false);
+        var fc = fgo.AddComponent<Canvas>();
+        fc.renderMode = RenderMode.WorldSpace;
+        fc.sortingOrder = 1000;
+        var ft = (RectTransform)fgo.transform;
+        ft.sizeDelta = new Vector2(1000f, 1000f);
+        ft.localScale = Vector3.one * 0.006f;
+        ft.localPosition = new Vector3(0f, 0f, 0.3f);
+        var fi = new GameObject("Black", typeof(RectTransform));
+        fi.layer = VrRig.Layer;
+        fi.transform.SetParent(fgo.transform, false);
+        fadeImage = fi.AddComponent<Image>();
+        fadeImage.raycastTarget = false;
+        fadeImage.color = new Color(0f, 0f, 0f, 0f);
+        var fr = (RectTransform)fi.transform;
+        fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = fr.offsetMax = Vector2.zero;
+        fadeImage.enabled = false;
     }
 
     internal void OnMode(Mode m) {
         if (capture == null) Build();
-        bool on = m == Mode.Race && Plugin.C.HudPanel.Value;
-        if (!on) { Restore(); Visible = false; capture.enabled = false; overlayEye.enabled = false; panel.gameObject.SetActive(false); return; }
+        raceOn = m == Mode.Race;
+        overlayEye.enabled = raceOn;
+        if (!raceOn) { SetFade(0f); wasPit = false; }
+        bool on = raceOn && Plugin.C.HudPanel.Value;
+        if (!on) { Restore(); Visible = false; capture.enabled = false; panel.gameObject.SetActive(false); return; }
         Visible = true;
         nextScan = 0f;
         capture.enabled = true;
@@ -77,6 +108,8 @@ internal sealed class HudPanel : MonoBehaviour {
     }
 
     void LateUpdate() {
+        if (!raceOn) return;
+        UpdateFade();
         if (!Visible) return;
         if (rt == null || rt.width != Screen.width || rt.height != Screen.height) {
             if (rt != null) { capture.targetTexture = null; Destroy(rt); }
@@ -106,14 +139,19 @@ internal sealed class HudPanel : MonoBehaviour {
                 if (top == "PauseMenu" || GameState.IsScreenMenu(top)) continue;
                 Redirect(cv);
             }
+        // Canvas layers, plus the layers of 3D meshes inside them: the pit minigame's tyre, wing and engine
+        // icons are MeshRenderers on the Default layer.
         int mask = 0;
-        foreach (var s in redirected) if (s.canvas != null) mask |= 1 << s.canvas.gameObject.layer;
+        foreach (var s in redirected) if (s.canvas != null) mask |= (1 << s.canvas.gameObject.layer) | s.meshLayers;
         capture.cullingMask = mask;
         pitShiftTarget = VrRig.I.PitView != null ? PitContentShift(pitCam) : 0f;
     }
 
     void Redirect(Canvas cv) {
-        redirected.Add(new Saved { canvas = cv, mode = cv.renderMode, cam = cv.worldCamera, plane = cv.planeDistance });
+        int meshLayers = 0;
+        foreach (var r in cv.GetComponentsInChildren<Renderer>(true)) meshLayers |= 1 << r.gameObject.layer;
+        meshLayers &= ~(1 << VrRig.Layer);
+        redirected.Add(new Saved { canvas = cv, mode = cv.renderMode, cam = cv.worldCamera, plane = cv.planeDistance, meshLayers = meshLayers });
         cv.renderMode = RenderMode.ScreenSpaceCamera;
         cv.worldCamera = capture;
         cv.planeDistance = 1f;
@@ -147,6 +185,87 @@ internal sealed class HudPanel : MonoBehaviour {
         }
         if (maxX <= minX) return 0f;
         return 0.5f - Mathf.Clamp01((minX + maxX) * 0.5f);
+    }
+
+    // The flat game hides the cut to the pit box (and back) behind a full-screen wipe. In the headset the
+    // wipe would only cover the HUD panel, so fade the whole view instead: follow the wipe's coverage,
+    // and stay black after it until the car has been moved into the pit box.
+    void UpdateFade() {
+        float target = 0f;
+        var f = GameState.Follow;
+        try {
+            var rc = f != null ? f.racingContext : null;
+            var pm = rc != null ? rc.pitMinigame : null;
+            if (pm != null) {
+                float cover = WipeCoverage(pm);
+                if (cover > 0.5f) wipeDark = true;
+                bool carAway = !InPitBox(rc.vehicle, pm);
+                CarInPitBox = !carAway;
+                bool hold = pm.playingMinigame && carAway && (VrRig.I.PitView != null || wipeDark);
+                if (!pm.playingMinigame || !carAway) wipeDark = cover > 0.5f;
+                target = hold ? 1f : Mathf.Clamp01(cover * 1.25f);
+            }
+        } catch { target = 0f; }
+        // Leaving the pits teleports the car from its garage to the pit exit: blink over the cut.
+        bool pit = VrRig.I.PitView != null;
+        if (wasPit && !pit) Fade = 1f;
+        wasPit = pit;
+        float speed = target > Fade ? 8f : 2.5f;
+        SetFade(Mathf.MoveTowards(Fade, target, Time.unscaledDeltaTime * speed));
+    }
+
+    // The pit stop moves the car onto the short run into its garage (enterPitPoint to the pit box),
+    // facing the garage; until then it is still out on the track or the pit lane.
+    static bool InPitBox(Vehicle v, PitMinigame pm) {
+        if (v == null || pm.enterPitPoint == null) return false;
+        var a = pm.enterPitPoint.transform.position;
+        var b = pm.transform.position;
+        var p = v.transform.position;
+        var ab = b - a;
+        float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+        return (a + ab * t - p).sqrMagnitude < 4f * 4f && Vector3.Dot(v.transform.forward, pm.enterPitPoint.transform.forward) > 0.9f;
+    }
+
+    void SetFade(float a) {
+        Fade = a;
+        FadePeak = Mathf.Max(FadePeak, a);
+        if (fadeImage == null) return;
+        fadeImage.color = new Color(0f, 0f, 0f, a);
+        fadeImage.enabled = a > 0.001f;
+    }
+
+    // Fraction of the screen the pit transition's opaque wipe covers, sampled on a grid.
+    static readonly List<Image> wipeImages = new List<Image>();
+    float WipeCoverage(PitMinigame pm) {
+        var anim = pm.pitCamTransitionAnim;
+        if (anim == null || !anim.isActiveAndEnabled) return 0f;
+        if (anim != wipeAnim) {
+            wipeAnim = anim;
+            wipeRoot = null;
+            foreach (var t in anim.GetComponentsInChildren<Transform>(true)) if (t.name == "IntoPitAnim") { wipeRoot = t; break; }
+        }
+        if (wipeRoot == null || !wipeRoot.gameObject.activeInHierarchy) return 0f;
+        wipeImages.Clear();
+        Camera cam = null;
+        foreach (var g in wipeRoot.GetComponentsInChildren<Image>(false)) {
+            if (!g.enabled || g.color.a * g.canvasRenderer.GetInheritedAlpha() < 0.9f) continue;
+            var cv = g.canvas != null ? g.canvas.rootCanvas : null;
+            if (cv == null) continue;
+            cam = cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : cv.worldCamera;
+            wipeImages.Add(g);
+        }
+        if (wipeImages.Count == 0) return 0f;
+        // Screen points in the canvas camera's pixel space (or the window's, for an overlay canvas).
+        float w = cam != null ? cam.pixelWidth : Screen.width, h = cam != null ? cam.pixelHeight : Screen.height;
+        const int N = 6;
+        int hit = 0;
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++) {
+                var p = new Vector2((x + 0.5f) / N * w, (y + 0.5f) / N * h);
+                foreach (var g in wipeImages)
+                    if (RectTransformUtility.RectangleContainsScreenPoint(g.rectTransform, p, cam)) { hit++; break; }
+            }
+        return hit / (float)(N * N);
     }
 
     void Restore() {

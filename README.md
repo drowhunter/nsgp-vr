@@ -17,7 +17,8 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Flat game cameras:** every game camera is forced to `stereoTargetEye = None`, with its aspect reset. Otherwise Unity hands the eye texture's size and FOV to the game's layout code, which squashes the UI.
 - **HUD:** these canvases are switched to a flat capture camera that renders into a transparent texture: the racing context's Screen Space Overlay canvases, its pit minigame canvases, and RaceMenus hints such as the quick start prompt. A second stereo camera draws that texture after the scene. Everything is restored when the race view ends.
 - **Race menus:** full-screen menus that open while the race camera is still live (results, finance, leaderboards, interstitials) switch the headset to the virtual screen.
-- **Pit stop:** the view stays in the car. The VR eye uses the pit camera's layers, and the minigame UI goes on the HUD panel, slid so it sits straight ahead.
+- **Pit stop:** the view stays in the car. The game cuts to the garage behind a full-screen wipe, so the headset fades to black until the car has been moved to its garage. You then see it drive in from the cockpit. The VR eye uses the pit camera's layers plus the sky dome, and sits at the seat position learned while racing (the game's camera drifts ahead of the car in the pits). The minigame UI goes on the HUD panel, including the 3D tyre and part icons, slid so it sits straight ahead. Leaving the pits blinks over the teleport to the pit exit.
+- **Side mirrors:** the mod finds the two mirror glasses on the player car's chassis mesh. Each gets a camera at the head's reflection in the glass, with an off-axis frustum through it, widened like a convex mirror. The picture is drawn on the glass, seen only by the VR eye, and rendered only from the cockpit.
 - **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
 ## Keys (BepInEx/config/local.nsgp.vr.cfg)
@@ -28,7 +29,7 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 | F9 | Race view: 6DOF / virtual screen |
 | F10 | Dump every camera and canvas to the log |
 
-The config file also holds screen distance and size, HUD distance, size and tilt, seat offsets, world scale, render scale, pitch-follow and position smoothing.
+The config file also holds screen distance and size, HUD distance, size and tilt, seat offsets, world scale, render scale, pitch-follow, position smoothing, and the mirrors (on/off, resolution, widening).
 
 ## Build and deploy
 
@@ -52,7 +53,8 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 - **ViGEm** provides a virtual Xbox pad that drives the menus and the car.
 - **Mod test hooks:**
   - `BepInEx\nsgpvr_state.json` holds the state, updated once a second.
-  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`, `pitview on|off`, `helmet on|off`, `hidehelmet on|off`, `uiobj <path> on|off`.
+  - `BepInEx\nsgpvr_cmd.txt` takes commands: `shot <png>`, `dump`, `recenter`, `race on|off`, `hud on|off`, `followcfg N`, `eye on|off`, `capture on|off`, `pitview on|off`, `helmet on|off`, `hidehelmet on|off`, `uiobj <path> on|off`, `pitstop` (the game's own pit stop, as the pit lane trigger runs it), `leavepit`, `tree <path> [depth]` (hierarchy with layers, renderers and cameras), `sky`, `carobj <file.obj>` (player chassis mesh and textures), `test` (no-op).
+  - The first command of a session marks it as a test run. The mod then blocks the game's leaderboard upload (`LeaderboardImpl.RecordTime`) until the game quits.
 
 ```powershell
 ./tests/smoke.ps1
@@ -75,7 +77,13 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - all 7 camera configs
   - pause → Screen and resume → Race
 
-- `inrace.ps1` checks the loading screen on the virtual screen, a hint on the HUD panel, a race menu switching to the virtual screen and back, and the pit view (pit camera, minigame UI on the panel, helmet hidden from the VR eye). It opens these with the test hooks, without running the game's pit logic.
+- `inrace.ps1` checks:
+  - the loading screen on the virtual screen
+  - a hint on the HUD panel
+  - a race menu switching to the virtual screen and back
+  - both side mirrors rendering
+  - a real pit stop: fade over the cut, the cockpit in the garage, the minigame UI on the panel, the helmet hidden from the VR eye
+  - leaving the pits, back to the race view
 
   Both race tests quit before a lap can finish, because Hot Lap times post to Steam leaderboards. Artifacts (eye dumps, screenshots) go to `build\test\<run>\`.
 

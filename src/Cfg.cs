@@ -17,6 +17,10 @@ internal sealed class Cfg {
     // HUD
     public readonly ConfigEntry<bool> HudPanel;
     public readonly ConfigEntry<float> HudDistance, HudWidth, HudHeight, HudTilt;
+    // Mirrors
+    public readonly ConfigEntry<bool> Mirrors;
+    public readonly ConfigEntry<int> MirrorResolution;
+    public readonly ConfigEntry<float> MirrorWidening;
     // Debug
     public readonly ConfigEntry<bool> StatusFile, VerboseLog, NoXr;
 
@@ -45,6 +49,10 @@ internal sealed class Cfg {
         HudWidth = c.Bind("HUD", "Width", 2.0f, "Metres.");
         HudHeight = c.Bind("HUD", "Height", -0.15f, "Metres relative to eye level.");
         HudTilt = c.Bind("HUD", "Tilt", 5f, "Degrees the panel leans back.");
+
+        Mirrors = c.Bind("Mirrors", "Enabled", true, "Working side mirrors in the cockpit view.");
+        MirrorResolution = c.Bind("Mirrors", "Resolution", 384, new ConfigDescription("Width in pixels of each mirror's picture.", new AcceptableValueRange<int>(64, 2048)));
+        MirrorWidening = c.Bind("Mirrors", "Widening", 2f, new ConfigDescription("Field of view multiplier, like a convex mirror (1 = flat mirror).", new AcceptableValueRange<float>(1f, 4f)));
 
         StatusFile = c.Bind("Debug", "StatusFile", true, "Write BepInEx/nsgpvr_state.json once a second (used by the test scripts).");
         VerboseLog = c.Bind("Debug", "VerboseLog", true, "Log a status line once a second.");
