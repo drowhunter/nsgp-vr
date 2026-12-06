@@ -8,22 +8,34 @@ using UnityEngine.UI;
 
 namespace NsgpVr {
 // In-headset settings menu: a panel in front of you, in the virtual screen and in the race view.
-// MenuKey (F8), or clicking both sticks of an Xbox pad, opens and closes it. Up/Down (numpad 8/2,
-// D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter (A) toggles
+// MenuKey (F7), or clicking both sticks of an Xbox pad, opens and closes it. Each section is a tab:
+// LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter (A) toggles
 // or runs, Backspace (X) resets to the default, B closes. Changes apply at once and are saved to the
-// config file. The pad is read through XInput directly, so it works whatever the game does with it.
+// config file. The pad is read through XInput directly, so it works whatever the game does with it;
+// while the menu is open the game sees player 1's buttons and sticks as released (BlockGameInput).
 internal sealed class Menu : MonoBehaviour {
+    [HarmonyLib.HarmonyPatch]
+    static class BlockGameInput {
+        static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods() {
+            var t = HarmonyLib.AccessTools.Inner(typeof(PlayerInputWrapper), "RewiredPlayer");
+            idField = HarmonyLib.AccessTools.Field(t, "id");
+            foreach (var n in new[] { "GetButton", "GetButtonDown", "GetLongPressDown", "GetAxis" })
+                yield return HarmonyLib.AccessTools.Method(t, n);
+        }
+        static System.Reflection.FieldInfo idField;
+        // Skipping the original leaves the result at false / 0: nothing pressed.
+        static bool Prefix(object __instance) => !(VrRig.I != null && VrRig.I.MenuOpen && (int)idField.GetValue(__instance) == 0);
+    }
+
     internal bool Open;
 
     abstract class Item {
         public string Label;
-        public virtual bool Selectable => true;
         public abstract string Value { get; }
         public virtual void Change(int dir) { }
         public virtual void Activate() { Change(1); }
         public virtual void Reset() { }
     }
-    sealed class Header : Item { public override bool Selectable => false; public override string Value => ""; }
     sealed class Action : Item {
         public System.Action Run;
         public override string Value => "";
@@ -50,50 +62,53 @@ internal sealed class Menu : MonoBehaviour {
         public override void Reset() { E.Value = (int)E.DefaultValue; }
     }
 
-    readonly List<Item> items = new List<Item>();
-    int sel;
+    sealed class Tab { public string Name; public readonly List<Item> Items = new List<Item>(); }
+    readonly List<Tab> tabs = new List<Tab>();
+    int tab, sel;
+    List<Item> items => tabs[tab].Items;
+    internal string TabName => tabs.Count > 0 ? tabs[tab].Name : "";
     float repeatAt;
     Canvas canvas;
     Text text;
-    const int Rows = 15;
 
     void Awake() {
         var c = Plugin.C;
         System.Action hud = () => VrRig.I?.RefreshHud();
-        Head("Side mirrors");
-        items.Add(new Bool { Label = "Side mirrors", E = c.Mirrors });
-        items.Add(new Float { Label = "Field of view", E = c.MirrorFov, Step = 5f, Min = 10f, Max = 120f, Unit = "°" });
-        items.Add(new Float { Label = "Turned outward", E = c.MirrorOutward, Step = 1f, Min = -30f, Max = 60f, Unit = "°" });
-        items.Add(new Float { Label = "Tilt (up +, down -)", E = c.MirrorTilt, Step = 1f, Min = -30f, Max = 30f, Unit = "°" });
-        items.Add(new Int { Label = "Resolution", E = c.MirrorResolution, Step = 64, Min = 64, Max = 2048 });
-        Head("Rear-view mirror");
-        items.Add(new Bool { Label = "Rear-view mirror", E = c.RearView });
-        items.Add(new Float { Label = "Width", E = c.RearViewWidth, Step = 0.05f, Min = 0.2f, Max = 2f, Unit = " m" });
-        items.Add(new Float { Label = "Height above HUD", E = c.RearViewGap, Step = 0.02f, Min = -1f, Max = 1f, Unit = " m" });
-        items.Add(new Float { Label = "Field of view", E = c.RearViewFov, Step = 5f, Min = 20f, Max = 140f, Unit = "°" });
-        items.Add(new Float { Label = "Tilt (up +, down -)", E = c.RearViewTilt, Step = 1f, Min = -30f, Max = 30f, Unit = "°" });
-        items.Add(new Int { Label = "Resolution", E = c.RearViewResolution, Step = 128, Min = 128, Max = 2048 });
-        Head("HUD panel");
-        items.Add(new Bool { Label = "HUD panel", E = c.HudPanel, Changed = hud });
-        items.Add(new Float { Label = "Distance", E = c.HudDistance, Step = 0.05f, Min = 0.3f, Max = 5f, Unit = " m" });
-        items.Add(new Float { Label = "Width", E = c.HudWidth, Step = 0.05f, Min = 0.3f, Max = 5f, Unit = " m" });
-        items.Add(new Float { Label = "Height", E = c.HudHeight, Step = 0.02f, Min = -2f, Max = 2f, Unit = " m" });
-        items.Add(new Float { Label = "Tilt", E = c.HudTilt, Step = 1f, Min = -45f, Max = 45f, Unit = "°" });
+        Head("Mirrors");
+        Cur.Add(new Bool { Label = "Side mirrors", E = c.Mirrors });
+        Cur.Add(new Float { Label = "Field of view", E = c.MirrorFov, Step = 5f, Min = 10f, Max = 120f, Unit = "°" });
+        Cur.Add(new Float { Label = "Turned outward", E = c.MirrorOutward, Step = 1f, Min = -30f, Max = 60f, Unit = "°" });
+        Cur.Add(new Float { Label = "Tilt (up +, down -)", E = c.MirrorTilt, Step = 1f, Min = -30f, Max = 30f, Unit = "°" });
+        Cur.Add(new Int { Label = "Resolution", E = c.MirrorResolution, Step = 64, Min = 64, Max = 2048 });
+        Head("Rear view");
+        Cur.Add(new Bool { Label = "Rear-view mirror", E = c.RearView });
+        Cur.Add(new Float { Label = "Width", E = c.RearViewWidth, Step = 0.05f, Min = 0.2f, Max = 2f, Unit = " m" });
+        Cur.Add(new Float { Label = "Height above HUD", E = c.RearViewGap, Step = 0.02f, Min = -1f, Max = 1f, Unit = " m" });
+        Cur.Add(new Float { Label = "Field of view", E = c.RearViewFov, Step = 5f, Min = 20f, Max = 140f, Unit = "°" });
+        Cur.Add(new Float { Label = "Tilt (up +, down -)", E = c.RearViewTilt, Step = 1f, Min = -30f, Max = 30f, Unit = "°" });
+        Cur.Add(new Int { Label = "Resolution", E = c.RearViewResolution, Step = 128, Min = 128, Max = 2048 });
+        Head("HUD");
+        Cur.Add(new Bool { Label = "HUD panel", E = c.HudPanel, Changed = hud });
+        Cur.Add(new Float { Label = "Distance", E = c.HudDistance, Step = 0.05f, Min = 0.3f, Max = 5f, Unit = " m" });
+        Cur.Add(new Float { Label = "Width", E = c.HudWidth, Step = 0.05f, Min = 0.3f, Max = 5f, Unit = " m" });
+        Cur.Add(new Float { Label = "Height", E = c.HudHeight, Step = 0.02f, Min = -2f, Max = 2f, Unit = " m" });
+        Cur.Add(new Float { Label = "Tilt", E = c.HudTilt, Step = 1f, Min = -45f, Max = 45f, Unit = "°" });
         Head("Race view");
-        items.Add(new Action { Label = "Recenter view", Run = () => VrRig.I?.Recenter() });
-        items.Add(new Float { Label = "World scale", E = c.WorldScale, Step = 0.05f, Min = 0.1f, Max = 10f });
-        items.Add(new Float { Label = "Seat up", E = c.SeatUp, Step = 0.02f, Min = -2f, Max = 2f });
-        items.Add(new Float { Label = "Seat forward", E = c.SeatForward, Step = 0.02f, Min = -2f, Max = 2f });
-        items.Add(new Bool { Label = "Follow pitch", E = c.FollowPitch });
-        items.Add(new Float { Label = "Position smoothing", E = c.PositionSmoothing, Step = 0.05f, Min = 0f, Max = 0.95f });
-        Head("Virtual screen");
-        items.Add(new Float { Label = "Distance", E = c.ScreenDistance, Step = 0.1f, Min = 0.5f, Max = 10f, Unit = " m" });
-        items.Add(new Float { Label = "Width", E = c.ScreenWidth, Step = 0.1f, Min = 0.5f, Max = 10f, Unit = " m" });
-        items.Add(new Float { Label = "Height", E = c.ScreenHeight, Step = 0.05f, Min = -3f, Max = 3f, Unit = " m" });
-        sel = 1;
+        Cur.Add(new Action { Label = "Recenter view", Run = () => VrRig.I?.Recenter() });
+        Cur.Add(new Float { Label = "World scale", E = c.WorldScale, Step = 0.05f, Min = 0.1f, Max = 10f });
+        Cur.Add(new Float { Label = "Seat up", E = c.SeatUp, Step = 0.02f, Min = -2f, Max = 2f });
+        Cur.Add(new Float { Label = "Seat forward", E = c.SeatForward, Step = 0.02f, Min = -2f, Max = 2f });
+        Cur.Add(new Bool { Label = "Follow pitch", E = c.FollowPitch });
+        Cur.Add(new Float { Label = "Position smoothing", E = c.PositionSmoothing, Step = 0.05f, Min = 0f, Max = 0.95f });
+        Head("Screen");
+        Cur.Add(new Float { Label = "Distance", E = c.ScreenDistance, Step = 0.1f, Min = 0.5f, Max = 10f, Unit = " m" });
+        Cur.Add(new Float { Label = "Width", E = c.ScreenWidth, Step = 0.1f, Min = 0.5f, Max = 10f, Unit = " m" });
+        Cur.Add(new Bool { Label = "Mouse cursor", E = c.ScreenCursor });
+        Cur.Add(new Float { Label = "Height", E = c.ScreenHeight, Step = 0.05f, Min = -3f, Max = 3f, Unit = " m" });
     }
 
-    void Head(string label) { items.Add(new Header { Label = label }); }
+    List<Item> Cur => tabs[tabs.Count - 1].Items;
+    void Head(string name) { tabs.Add(new Tab { Name = name }); }
 
     void Build() {
         var go = new GameObject("NsgpVrMenu", typeof(RectTransform));
@@ -103,7 +118,7 @@ internal sealed class Menu : MonoBehaviour {
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 500;
         go.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 3f;
-        ((RectTransform)go.transform).sizeDelta = new Vector2(900f, 640f);
+        ((RectTransform)go.transform).sizeDelta = new Vector2(900f, 430f);
         var bg = new GameObject("Background", typeof(RectTransform));
         bg.layer = VrRig.Layer;
         bg.transform.SetParent(go.transform, false);
@@ -126,7 +141,7 @@ internal sealed class Menu : MonoBehaviour {
         go.SetActive(false);
     }
 
-    static Font LoadFont() {
+    internal static Font LoadFont() {
         foreach (var name in new[] { "LegacyRuntime.ttf", "Arial.ttf" }) {
             try { var f = Resources.GetBuiltinResource<Font>(name); if (f != null) return f; } catch { }
         }
@@ -152,6 +167,8 @@ internal sealed class Menu : MonoBehaviour {
         if (canvas.gameObject.activeSelf != Open) canvas.gameObject.SetActive(Open);
         if (!Open) return;
 
+        if (Pressed(KeyCode.RightBracket, KeyCode.PageDown, KeyCode.Keypad3, Pad.RB)) SwitchTab(1);
+        if (Pressed(KeyCode.LeftBracket, KeyCode.PageUp, KeyCode.Keypad9, Pad.LB)) SwitchTab(-1);
         if (Pressed(KeyCode.DownArrow, KeyCode.Keypad2, Pad.Down)) Move(1);
         if (Pressed(KeyCode.UpArrow, KeyCode.Keypad8, Pad.Up)) Move(-1);
         if (Pressed(KeyCode.RightArrow, KeyCode.Keypad6, Pad.Right)) items[sel].Change(1);
@@ -159,13 +176,13 @@ internal sealed class Menu : MonoBehaviour {
         if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadDown(Pad.A)) items[sel].Activate();
         if (Input.GetKeyDown(KeyCode.Backspace) || PadDown(Pad.X)) items[sel].Reset();
         if (PadDown(Pad.B)) Toggle();
-        if (!Input.anyKey && (pad & (Pad.Up | Pad.Down | Pad.Left | Pad.Right)) == 0) repeatAt = 0f;
+        if (!Input.anyKey && (pad & (Pad.Up | Pad.Down | Pad.Left | Pad.Right | Pad.LB | Pad.RB)) == 0) repeatAt = 0f;
     }
 
     // ---- Xbox pad through XInput ----
     static class Pad {
         public const ushort Up = 0x0001, Down = 0x0002, Left = 0x0004, Right = 0x0008,
-            LeftThumb = 0x0040, RightThumb = 0x0080, A = 0x1000, B = 0x2000, X = 0x4000;
+            LeftThumb = 0x0040, RightThumb = 0x0080, LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct XInputState { public uint packet; public ushort buttons; public byte lt, rt; public short lx, ly, rx, ry; }
@@ -208,6 +225,11 @@ internal sealed class Menu : MonoBehaviour {
     }
 
     // Key or button down, then auto-repeat while held.
+    bool Pressed(KeyCode a, KeyCode b, KeyCode c, ushort padBit) {
+        if (Input.GetKeyDown(c)) { repeatAt = Time.unscaledTime + 0.4f; return true; }
+        if (Input.GetKey(c) && repeatAt > 0f && Time.unscaledTime >= repeatAt) { repeatAt = Time.unscaledTime + 0.07f; return true; }
+        return Pressed(a, b, padBit);
+    }
     bool Pressed(KeyCode a, KeyCode b, ushort padBit) {
         if (Input.GetKeyDown(a) || Input.GetKeyDown(b) || PadDown(padBit)) { repeatAt = Time.unscaledTime + 0.4f; return true; }
         bool held = Input.GetKey(a) || Input.GetKey(b) || (pad & padBit) != 0;
@@ -215,12 +237,11 @@ internal sealed class Menu : MonoBehaviour {
         return false;
     }
 
-    void Move(int dir) {
-        for (int i = sel + dir; i >= 0 && i < items.Count; i += dir)
-            if (items[i].Selectable) { sel = i; return; }
-    }
+    void Move(int dir) { sel = Mathf.Clamp(sel + dir, 0, items.Count - 1); }
+    void SwitchTab(int dir) { tab = (tab + dir + tabs.Count) % tabs.Count; sel = 0; }
 
-    // Test hook: "menu open|close|select <label>|change <n>|reset".
+    // Test hook: "menu open|close|tab <name>|select <label>|change <n>|activate|reset". select looks in
+    // the current tab first, then switches to the first tab that has the setting.
     internal void Command(string arg) {
         var sp = arg.IndexOf(' ');
         var verb = sp < 0 ? arg : arg.Substring(0, sp);
@@ -228,7 +249,16 @@ internal sealed class Menu : MonoBehaviour {
         switch (verb) {
             case "open": Open = true; break;
             case "close": Open = false; break;
-            case "select": { int i = items.FindIndex(it => it.Selectable && it.Label == rest); if (i >= 0) sel = i; break; }
+            case "tab": { int t = tabs.FindIndex(x => x.Name == rest); if (t >= 0) { tab = t; sel = 0; } break; }
+            case "select": {
+                int i = items.FindIndex(it => it.Label == rest);
+                if (i < 0) for (int t = 0; t < tabs.Count && i < 0; t++) {
+                    i = tabs[t].Items.FindIndex(it => it.Label == rest);
+                    if (i >= 0) tab = t;
+                }
+                if (i >= 0) sel = i;
+                break;
+            }
             case "change": items[sel].Change(int.Parse(rest)); break;
             case "activate": items[sel].Activate(); break;
             case "reset": items[sel].Reset(); break;
@@ -254,11 +284,16 @@ internal sealed class Menu : MonoBehaviour {
     void Render() {
         var sb = new StringBuilder();
         sb.Append("<b>NSGPVR settings</b>   <color=#8899aa><size=22>").Append(Plugin.C.MenuKey.Value)
-          .Append(" or both sticks: close   Up/Down select   Left/Right change   Enter/A toggle   Backspace/X default   B close</size></color>\n");
-        int first = Mathf.Clamp(sel - Rows / 2, 0, Mathf.Max(0, items.Count - Rows));
-        for (int i = first; i < Mathf.Min(items.Count, first + Rows); i++) {
+          .Append(" or both sticks: close   Up/Down select   Left/Right change   A toggle   X default</size></color>\n");
+        sb.Append("<size=26><color=#8899aa>LB / [    </color>");
+        for (int t = 0; t < tabs.Count; t++) {
+            if (t > 0) sb.Append("<color=#445566>  |  </color>");
+            if (t == tab) sb.Append("<color=#ffd23f><b>").Append(tabs[t].Name).Append("</b></color>");
+            else sb.Append("<color=#8899aa>").Append(tabs[t].Name).Append("</color>");
+        }
+        sb.Append("<color=#8899aa>    ] / RB</color></size>\n\n");
+        for (int i = 0; i < items.Count; i++) {
             var it = items[i];
-            if (!it.Selectable) { sb.Append("<color=#6fa8ff><b>").Append(it.Label).Append("</b></color>\n"); continue; }
             bool s = i == sel;
             sb.Append(s ? "<color=#ffd23f>> " : "   ").Append(it.Label);
             var v = it.Value;
@@ -266,7 +301,6 @@ internal sealed class Menu : MonoBehaviour {
             if (s) sb.Append("</color>");
             sb.Append('\n');
         }
-        if (first + Rows < items.Count) sb.Append("<color=#8899aa>   ...</color>");
         text.text = sb.ToString();
     }
 }

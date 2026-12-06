@@ -9,7 +9,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<KeyCode> RecenterKey, ToggleRaceVrKey, DumpKey, MenuKey;
     // Virtual screen
     public readonly ConfigEntry<float> ScreenDistance, ScreenWidth, ScreenHeight;
-    public readonly ConfigEntry<bool> ScreenFlipY;
+    public readonly ConfigEntry<bool> ScreenFlipY, ScreenCursor;
     public readonly ConfigEntry<Color> ScreenBackground;
     // Race view
     public readonly ConfigEntry<bool> RaceVr, FollowPitch;
@@ -22,7 +22,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
     // Rear-view mirror
-    public readonly ConfigEntry<bool> RearView, MenuPadCombo;
+    public readonly ConfigEntry<bool> RearView, MenuPadCombo, PadPrompts, ConfirmQuit;
     public readonly ConfigEntry<int> RearViewResolution;
     public readonly ConfigEntry<float> RearViewWidth, RearViewFov, RearViewTilt, RearViewGap;
     // Debug
@@ -33,13 +33,16 @@ internal sealed class Cfg {
         RenderScale = c.Bind("General", "RenderScale", 1f, new ConfigDescription("Eye texture resolution scale.", new AcceptableValueRange<float>(0.5f, 2f)));
         RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F12, "Recenter the view.");
         ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F9, "Switch the race view between 6DOF and the virtual screen.");
-        MenuKey = c.Bind("General", "MenuKey", KeyCode.F8, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
+        MenuKey = c.Bind("General", "MenuKey", KeyCode.F7, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
         MenuPadCombo = c.Bind("General", "MenuPadCombo", true, "Clicking both sticks of an Xbox pad opens and closes the settings menu (D-pad adjusts, A toggles, X resets, B closes).");
+        PadPrompts = c.Bind("General", "PadPrompts", true, "While a pad is connected, keep the game's controller button prompts: mouse movement and the mod's hotkeys no longer switch them to keyboard prompts (a mouse click or any other key still does).");
+        ConfirmQuit = c.Bind("General", "ConfirmQuit", true, "On the title screen, Back (B, Escape) quits to desktop only when pressed twice within 3 seconds; the first press shows a warning.");
         DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
 
         ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");
         ScreenWidth = c.Bind("VirtualScreen", "Width", 3.2f, "Metres; height follows the window's aspect ratio.");
         ScreenHeight = c.Bind("VirtualScreen", "Height", 0f, "Metres above eye level of the screen centre.");
+        ScreenCursor = c.Bind("VirtualScreen", "MouseCursor", true, "Draw the mouse cursor on the virtual screen (Windows draws it over the window, so the copied picture has none).");
         ScreenFlipY = c.Bind("VirtualScreen", "FlipY", true, "Flip the captured window vertically (needed on Direct3D).");
         ScreenBackground = c.Bind("VirtualScreen", "Background", new Color(0.02f, 0.02f, 0.03f, 1f), "Colour around the screen.");
 

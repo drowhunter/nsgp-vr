@@ -62,16 +62,45 @@ Check (Until { param($s) -not $s.settingsOpen }) 'settings menu closes'
 # mirror toggle), B closes it.
 Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
 Check (Until { param($s) $s.settingsOpen }) 'clicking both sticks opens the settings menu'
+Check ((Get-State).settingsTab -eq 'Rear view') "opens on the tab last used ($((Get-State).settingsTab))"
 Pad tap RIGHT
 Check (Until { param($s) -not $s.rearView }) 'D-pad changes a setting (rear-view mirror off)'
 Pad tap LEFT
 Check (Until { param($s) $s.rearView }) 'and back (rear-view mirror on)'
+$cam = (Get-State).followConfig
+Pad tap RB
+Check (Until { param($s) $s.settingsTab -eq 'HUD' }) 'RB moves to the next tab (HUD)'
+Check ((Get-State).followConfig -eq $cam) "the game does not see the pad while the menu is open (camera $cam -> $((Get-State).followConfig))"
+Pad tap LB; Pad tap LB
+Check (Until { param($s) $s.settingsTab -eq 'Mirrors' }) 'LB moves back (Mirrors)'
+Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);'
+function Key([byte]$Vk) { Invoke-VrMod game focus | Out-Null; [W.K]::keybd_event($Vk, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.K]::keybd_event($Vk, 0, 2, [UIntPtr]::Zero) }
+Key 0xDD   # ]
+Check (Until { param($s) $s.settingsTab -eq 'Rear view' }) '] moves to the next tab (Rear view)'
+Key 0xDB   # [
+Check (Until { param($s) $s.settingsTab -eq 'Mirrors' }) '[ moves back (Mirrors)'
+Dump-Eyes 'menu-tab' | Out-Null
+Send-Cmd 'menu select Rear-view mirror'
 Pad tap B
 Check (Until { param($s) -not $s.settingsOpen }) 'B closes the settings menu'
 Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
 Check (Until { param($s) $s.settingsOpen }) 'both sticks open it again'
 Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
 Check (Until { param($s) -not $s.settingsOpen }) 'and both sticks close it'
+
+# Button prompts stay on the pad's icons when the mouse is nudged or a mod hotkey (F12 recenter) is
+# pressed, as happens with the headset on.
+Add-Type -Namespace W -Name U -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);
+'@
+Invoke-VrMod game focus | Out-Null
+Pad trigger rt 0.3; Start-Sleep -Milliseconds 300; Pad reset
+Check (Until { param($s) $s.padPrompts }) 'pad in use: controller prompts'
+foreach ($i in 1..10) { [W.U]::SetCursorPos(400 + $i * 15, 300 + $i * 7) | Out-Null; Start-Sleep -Milliseconds 50 }
+[W.U]::keybd_event(0x7B, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.U]::keybd_event(0x7B, 0, 2, [UIntPtr]::Zero)
+Start-Sleep 1.5
+Check ((Get-State).padPrompts) 'mouse movement and F12 keep the controller prompts'
 
 Head '0,0,0' 'yaw=30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-left' | Out-Null
 Head '0,0,0' 'yaw=-30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-right' | Out-Null

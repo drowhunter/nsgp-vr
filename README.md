@@ -22,13 +22,16 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
 - **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, with its near plane just past the car's tail, and the picture is shown flipped like a mirror. It is hidden in the pits.
-- **Settings menu:** F8, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. The pad is read through XInput, so it works whatever the game does with it (the game still sees those buttons too). It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
+- **Settings menu:** F7, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Its sections are tabs (Mirrors, Rear view, HUD, Race view, Screen): LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. The pad is read through XInput, so it works whatever the game does with it; while the menu is open the game sees player 1's pad and keys as released, so LB/RB do not change the camera and the car coasts. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
+- **Pad stays the input:** while player 1 has a pad, nudging the mouse or pressing one of the mod's keys (F7, F9, F10, F12) no longer switches the game (or NsgpWheel, if installed) to keyboard button prompts and keyboard input. A mouse click or any other key still does. `General.PadPrompts = false` restores the game's behaviour.
+- **No surprise quit:** pressing Back (B, Escape) on the title screen quits the game to desktop. The first press now only shows "Press B again to quit to desktop"; only a second press within 3 seconds quits. A Quit picked in a menu works as before. `General.ConfirmQuit = false` turns this off.
+- **Mouse cursor on the virtual screen:** in pad or wheel mode the game hides its own pointer, so the mod draws an arrow at the game's pointer position for 5 seconds after the mouse moves. A click switches the game to its own pointer, and the mod's arrow hides. `VirtualScreen.MouseCursor` (also on the menu's Screen tab) turns it off.
 
 ## Keys (BepInEx/config/local.nsgp.vr.cfg)
 
 | Key | Action |
 |---|---|
-| F8, or both sticks clicked | Settings menu |
+| F7, or both sticks clicked | Settings menu (F8 is NsgpWheel's setup; a saved F8 is moved to F7 when NsgpWheel is installed) |
 | F12 | Recenter |
 | F9 | Race view: 6DOF / virtual screen |
 | F10 | Dump every camera and canvas to the log |
@@ -85,7 +88,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - all 7 camera configs
   - pause → Screen and resume → Race
 
-- `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens (by command and by clicking both sticks of the virtual pad), saves a change and turns the mirrors off and on (putting every setting back). It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
+- `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens (by command and by clicking both sticks of the virtual pad), saves a change and turns the mirrors off and on (putting every setting back). It also checks that moving the mouse and pressing F12 keep the pad's button prompts. It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
 - `inrace.ps1` checks:
   - the loading screen on the virtual screen
   - a hint on the HUD panel

@@ -39,6 +39,7 @@ internal sealed class VrRig : MonoBehaviour {
     Menu menu;
     internal bool RearViewShowing => rearView != null && rearView.Showing;
     internal bool MenuOpen => menu != null && menu.Open;
+    internal string MenuTab => menu != null ? menu.TabName : "";
     internal void MenuCommand(string arg) { menu?.Command(arg); }
     internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
     internal void SaveMirrors(string prefix) { if (mirrors != null) mirrors.Save(prefix); }
@@ -115,6 +116,8 @@ internal sealed class VrRig : MonoBehaviour {
         screenImage = igo.AddComponent<RawImage>();
         var r = (RectTransform)igo.transform;
         r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+        ScreenCursor.Create(r);
+        ScreenToast.Create(r);
     }
 
     // ---- mode ----
@@ -146,6 +149,7 @@ internal sealed class VrRig : MonoBehaviour {
         bool race = GameState.RaceCamLive(out reason);
         if (race && !Plugin.C.RaceVr.Value) { race = false; reason = "Race.Enabled=false"; }
         if (race && raceToggledOff) { race = false; reason = "toggled off (hotkey)"; }
+        if (race && PadPrompts.WheelSetupOpen) { race = false; reason = "wheel setup (F8)"; }
         var want = race ? Mode.Race : Mode.Screen;
         if (want == Mode) { pendingFrames = 0; ModeReason = reason; return; }
         // A few frames of agreement so camera swaps at the countdown don't flicker.
