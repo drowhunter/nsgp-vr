@@ -22,7 +22,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
     // Rear-view mirror
-    public readonly ConfigEntry<bool> RearView;
+    public readonly ConfigEntry<bool> RearView, MenuPadCombo;
     public readonly ConfigEntry<int> RearViewResolution;
     public readonly ConfigEntry<float> RearViewWidth, RearViewFov, RearViewTilt, RearViewGap;
     // Debug
@@ -34,6 +34,7 @@ internal sealed class Cfg {
         RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F12, "Recenter the view.");
         ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F9, "Switch the race view between 6DOF and the virtual screen.");
         MenuKey = c.Bind("General", "MenuKey", KeyCode.F8, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
+        MenuPadCombo = c.Bind("General", "MenuPadCombo", true, "Clicking both sticks of an Xbox pad opens and closes the settings menu (D-pad adjusts, A toggles, X resets, B closes).");
         DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
 
         ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");

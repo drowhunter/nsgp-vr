@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -7,9 +8,10 @@ using UnityEngine.UI;
 
 namespace NsgpVr {
 // In-headset settings menu: a panel in front of you, in the virtual screen and in the race view.
-// MenuKey (F8) opens and closes it; Up/Down (or numpad 8/2) pick a setting, Left/Right (numpad 4/6)
-// change it (hold to repeat), Enter toggles or runs, Backspace resets to the default. Changes apply
-// at once and are saved to the config file.
+// MenuKey (F8), or clicking both sticks of an Xbox pad, opens and closes it. Up/Down (numpad 8/2,
+// D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter (A) toggles
+// or runs, Backspace (X) resets to the default, B closes. Changes apply at once and are saved to the
+// config file. The pad is read through XInput directly, so it works whatever the game does with it.
 internal sealed class Menu : MonoBehaviour {
     internal bool Open;
 
@@ -142,19 +144,62 @@ internal sealed class Menu : MonoBehaviour {
 
     void Update() {
         if (VrRig.I == null || VrRig.I.Rig == null) return;
-        if (Input.GetKeyDown(Plugin.C.MenuKey.Value)) Toggle();
+        PollPad();
+        const ushort sticks = Pad.LeftThumb | Pad.RightThumb;
+        bool combo = (pad & sticks) == sticks && (padPrev & sticks) != sticks;
+        if (Input.GetKeyDown(Plugin.C.MenuKey.Value) || (combo && Plugin.C.MenuPadCombo.Value)) Toggle();
         if (canvas == null) Build();
         if (canvas.gameObject.activeSelf != Open) canvas.gameObject.SetActive(Open);
         if (!Open) return;
 
-        if (Pressed(KeyCode.DownArrow, KeyCode.Keypad2)) Move(1);
-        if (Pressed(KeyCode.UpArrow, KeyCode.Keypad8)) Move(-1);
-        if (Pressed(KeyCode.RightArrow, KeyCode.Keypad6)) items[sel].Change(1);
-        if (Pressed(KeyCode.LeftArrow, KeyCode.Keypad4)) items[sel].Change(-1);
-        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) items[sel].Activate();
-        if (Input.GetKeyDown(KeyCode.Backspace)) items[sel].Reset();
-        if (!Input.anyKey) repeatAt = 0f;
+        if (Pressed(KeyCode.DownArrow, KeyCode.Keypad2, Pad.Down)) Move(1);
+        if (Pressed(KeyCode.UpArrow, KeyCode.Keypad8, Pad.Up)) Move(-1);
+        if (Pressed(KeyCode.RightArrow, KeyCode.Keypad6, Pad.Right)) items[sel].Change(1);
+        if (Pressed(KeyCode.LeftArrow, KeyCode.Keypad4, Pad.Left)) items[sel].Change(-1);
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadDown(Pad.A)) items[sel].Activate();
+        if (Input.GetKeyDown(KeyCode.Backspace) || PadDown(Pad.X)) items[sel].Reset();
+        if (PadDown(Pad.B)) Toggle();
+        if (!Input.anyKey && (pad & (Pad.Up | Pad.Down | Pad.Left | Pad.Right)) == 0) repeatAt = 0f;
     }
+
+    // ---- Xbox pad through XInput ----
+    static class Pad {
+        public const ushort Up = 0x0001, Down = 0x0002, Left = 0x0004, Right = 0x0008,
+            LeftThumb = 0x0040, RightThumb = 0x0080, A = 0x1000, B = 0x2000, X = 0x4000;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct XInputState { public uint packet; public ushort buttons; public byte lt, rt; public short lx, ly, rx, ry; }
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")] static extern uint XInputGetState14(uint index, out XInputState state);
+    [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState")] static extern uint XInputGetState910(uint index, out XInputState state);
+    static int xinput;   // 0 untried, 1 xinput1_4, 2 xinput9_1_0, -1 none
+    ushort pad, padPrev;
+    float nextPadScan;
+    readonly bool[] padConnected = new bool[4];
+
+    void PollPad() {
+        padPrev = pad;
+        pad = 0;
+        if (xinput < 0) return;
+        // Polling an empty slot is slow; look for newly connected pads only twice a second.
+        bool scan = Time.unscaledTime >= nextPadScan;
+        if (scan) nextPadScan = Time.unscaledTime + 0.5f;
+        for (uint i = 0; i < 4; i++) {
+            if (!padConnected[i] && !scan) continue;
+            XInputState st;
+            uint r;
+            try {
+                if (xinput == 0 || xinput == 1) { r = XInputGetState14(i, out st); xinput = 1; }
+                else r = XInputGetState910(i, out st);
+            } catch (DllNotFoundException) {
+                if (xinput == 1 || xinput == 0) { xinput = 2; i--; continue; }
+                xinput = -1; return;
+            } catch (EntryPointNotFoundException) { xinput = -1; return; }
+            padConnected[i] = r == 0;
+            if (r == 0) pad |= st.buttons;
+        }
+    }
+
+    bool PadDown(ushort bit) => (pad & bit) != 0 && (padPrev & bit) == 0;
 
     void LateUpdate() {
         if (!Open || canvas == null || VrRig.I == null) return;
@@ -162,10 +207,11 @@ internal sealed class Menu : MonoBehaviour {
         Render();
     }
 
-    // Key down, then auto-repeat while held.
-    bool Pressed(KeyCode a, KeyCode b) {
-        if (Input.GetKeyDown(a) || Input.GetKeyDown(b)) { repeatAt = Time.unscaledTime + 0.4f; return true; }
-        if ((Input.GetKey(a) || Input.GetKey(b)) && repeatAt > 0f && Time.unscaledTime >= repeatAt) { repeatAt = Time.unscaledTime + 0.07f; return true; }
+    // Key or button down, then auto-repeat while held.
+    bool Pressed(KeyCode a, KeyCode b, ushort padBit) {
+        if (Input.GetKeyDown(a) || Input.GetKeyDown(b) || PadDown(padBit)) { repeatAt = Time.unscaledTime + 0.4f; return true; }
+        bool held = Input.GetKey(a) || Input.GetKey(b) || (pad & padBit) != 0;
+        if (held && repeatAt > 0f && Time.unscaledTime >= repeatAt) { repeatAt = Time.unscaledTime + 0.07f; return true; }
         return false;
     }
 
@@ -208,7 +254,7 @@ internal sealed class Menu : MonoBehaviour {
     void Render() {
         var sb = new StringBuilder();
         sb.Append("<b>NSGPVR settings</b>   <color=#8899aa><size=22>").Append(Plugin.C.MenuKey.Value)
-          .Append(" close   Up/Down select   Left/Right change   Enter toggle   Backspace default</size></color>\n");
+          .Append(" or both sticks: close   Up/Down select   Left/Right change   Enter/A toggle   Backspace/X default   B close</size></color>\n");
         int first = Mathf.Clamp(sel - Rows / 2, 0, Mathf.Max(0, items.Count - Rows));
         for (int i = first; i < Mathf.Min(items.Count, first + Rows); i++) {
             var it = items[i];

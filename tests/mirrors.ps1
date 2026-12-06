@@ -24,6 +24,12 @@ Dump-Eyes 'rearview' | Out-Null
 
 # Settings menu: opens in the race view, changes apply live and are saved; the toggles turn the
 # mirrors off and on again. Every change is put back.
+# The state file is written once a second: poll for the expected value instead of a fixed sleep.
+function Until([scriptblock]$Cond) {
+    $deadline = (Get-Date).AddSeconds(4)
+    while ((Get-Date) -lt $deadline) { $st = Get-State; if ($st -and (& $Cond $st)) { return $true }; Start-Sleep -Milliseconds 250 }
+    return $false
+}
 $cfgFile = Join-Path $GameDir 'BepInEx\config\local.nsgp.vr.cfg'
 function Cfg-Value([string]$Section, [string]$Key) {
     $in = $false
@@ -32,8 +38,8 @@ function Cfg-Value([string]$Section, [string]$Key) {
         if ($in -and $l -match "^$Key = (.*)$") { return $Matches[1].Trim() }
     }
 }
-Send-Cmd 'menu open'; Start-Sleep 1
-Check ((Get-State).settingsOpen) 'settings menu opens'
+Send-Cmd 'menu open'
+Check (Until { param($s) $s.settingsOpen }) 'settings menu opens'
 Dump-Eyes 'menu' | Out-Null
 $was = [double](Cfg-Value 'Mirrors' 'Outward')
 Send-Cmd 'menu select Turned outward'; Send-Cmd 'menu change 5'; Start-Sleep 1
@@ -49,8 +55,23 @@ Send-Cmd 'menu select Rear-view mirror'; Send-Cmd 'menu activate'; Start-Sleep 2
 $s = Get-State
 Check ($s.mirrors -eq 2 -and $s.rearView) 'and back on'
 Check ([double](Cfg-Value 'Mirrors' 'Outward') -eq $was) 'settings put back'
-Send-Cmd 'menu close'; Start-Sleep 1
-Check (-not (Get-State).settingsOpen) 'settings menu closes'
+Send-Cmd 'menu close'
+Check (Until { param($s) -not $s.settingsOpen }) 'settings menu closes'
+
+# Xbox pad: both sticks clicked open it, the D-pad changes the selected setting (still the rear-view
+# mirror toggle), B closes it.
+Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
+Check (Until { param($s) $s.settingsOpen }) 'clicking both sticks opens the settings menu'
+Pad tap RIGHT
+Check (Until { param($s) -not $s.rearView }) 'D-pad changes a setting (rear-view mirror off)'
+Pad tap LEFT
+Check (Until { param($s) $s.rearView }) 'and back (rear-view mirror on)'
+Pad tap B
+Check (Until { param($s) -not $s.settingsOpen }) 'B closes the settings menu'
+Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
+Check (Until { param($s) $s.settingsOpen }) 'both sticks open it again'
+Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
+Check (Until { param($s) -not $s.settingsOpen }) 'and both sticks close it'
 
 Head '0,0,0' 'yaw=30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-left' | Out-Null
 Head '0,0,0' 'yaw=-30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-right' | Out-Null

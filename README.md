@@ -22,13 +22,13 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
 - **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, with its near plane just past the car's tail, and the picture is shown flipped like a mirror. It is hidden in the pits.
-- **Settings menu:** F8 opens a panel in front of you, in the virtual screen and in the race view. Up/Down (numpad 8/2) pick a setting, Left/Right (numpad 4/6) change it (hold to repeat), Enter toggles, Backspace resets to the default. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
+- **Settings menu:** F8, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. The pad is read through XInput, so it works whatever the game does with it (the game still sees those buttons too). It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
 
 ## Keys (BepInEx/config/local.nsgp.vr.cfg)
 
 | Key | Action |
 |---|---|
-| F8 | Settings menu |
+| F8, or both sticks clicked | Settings menu |
 | F12 | Recenter |
 | F9 | Race view: 6DOF / virtual screen |
 | F10 | Dump every camera and canvas to the log |
@@ -85,7 +85,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - all 7 camera configs
   - pause → Screen and resume → Race
 
-- `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens, saves a change and turns the mirrors off and on (putting every setting back). It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
+- `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens (by command and by clicking both sticks of the virtual pad), saves a change and turns the mirrors off and on (putting every setting back). It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
 - `inrace.ps1` checks:
   - the loading screen on the virtual screen
   - a hint on the HUD panel
