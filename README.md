@@ -20,9 +20,19 @@ The release bundle also carries two other New Star GP mods. See their own pages 
 - **Setup (`NSGPVR_Bundle_<version>_Setup.exe`):** exit the game and run it. It finds New Star GP in your Steam libraries (or browse to the folder with `NSGP.exe`), then lets you untick any of the three mods; at least one must stay selected. It installs BepInEx 5.4.23.2 if the game doesn't have it yet, and reuses an existing BepInEx 5.
 - **ZIP (`NSGPVR_Bundle_<version>.zip`):** extract it into the game folder, next to `NSGP.exe`. It installs BepInEx and all three mods.
 
+## Third-party components
+
+NSGPVR ships Unity's OpenXR support, which New Star GP doesn't include. These files are not NSGPVR's own code. Their licenses are installed in `BepInEx/plugins/NSGPVR/licenses/`, and [licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md) lists each file with its license and source.
+
+- `Uuvr.XR.Management.dll` and `Uuvr.XR.OpenXR.dll`: Unity XR Management 4.0.1 and the Unity OpenXR Plugin 1.4.2 (Unity Companion License), recompiled by [uuvr](https://github.com/drowhunter/uuvr), a fork of [Raicuparta/uuvr](https://github.com/Raicuparta/uuvr) (GPL-3.0).
+- `NSGP_Data/Plugins/x86_64/UnityOpenXR.dll` and `NSGP_Data/UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json`: from the Unity OpenXR Plugin 1.4.2 (Unity Package Distribution License).
+- `NSGP_Data/Plugins/x86_64/openxr_loader.dll`: the [Khronos OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK-Source) 1.0.20 (Apache-2.0).
+
+BepInEx and its own components keep their licenses. The installer puts them in `BepInEx/licenses/` when it installs BepInEx.
+
 ## How it works
 
-The game ships without XR, so the plugin starts Unity's own OpenXR plugin at runtime. It uses XR Management and OpenXR, recompiled by [uuvr](../../uuvr) (GPL-3). The plugin owns one stereo camera:
+The game ships without XR, so the plugin starts Unity's own OpenXR plugin at runtime. It uses XR Management and OpenXR, recompiled by [uuvr](https://github.com/drowhunter/uuvr) (GPL-3, see [Third-party components](#third-party-components)). The plugin owns one stereo camera:
 
 - **Screen mode:** the camera sits in an empty space and looks at a panel. Each frame a command buffer copies the window's back buffer onto that panel. `ScreenCapture` reads the wrong region while XR runs, so the mod doesn't use it.
 - **Race mode** (`TWK.CameraState == "Race"`, FollowCam active, not paused): the camera is placed at the FollowCam position with its yaw, and the head pose moves it in 6DOF. It copies the game camera's culling mask, clear flags and clip planes. The game camera itself is untouched, and nothing in `FollowCam` is patched, so it coexists with NsgpWheel's camera transpiler.
@@ -127,6 +137,4 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 
 xrsim needed two additions for Unity's OpenXR plugin: `XR_KHR_win32_convert_performance_counter_time` and `xrGetViewConfigurationProperties`. Both are in `vr-mod\tools\xrsim\xrsim.cpp`.
 
-## Still for a headset
 
-Comfort, world scale, HUD legibility at real resolution, and frame pacing on real hardware (MultiPass at render scale 1.0) need a check in the headset.

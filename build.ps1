@@ -48,6 +48,8 @@ try {
         @refs @(Get-ChildItem src/*.cs | ForEach-Object FullName) | Tee-Object -Variable cscOut | Out-Null
     if ($LASTEXITCODE) { $cscOut | Where-Object { $_ -match 'error' } | Write-Host; throw 'Plugin compilation failed' }
     Copy-Item README.md $plugin -ErrorAction SilentlyContinue
+    # Licenses of the Unity XR, uuvr and OpenXR loader files shipped above.
+    Copy-Item licenses (Join-Path $plugin 'licenses') -Recurse
 
     if ($Deploy) {
         if (Get-Process NSGP -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq (Join-Path $Game 'NSGP.exe') }) { throw 'Exit the target NSGP copy before deploying' }
