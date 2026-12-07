@@ -6,7 +6,7 @@ namespace NsgpVr {
 [BepInPlugin("local.nsgp.vr", "New Star GP VR", Version)]
 [BepInDependency("local.nsgp.directinput", BepInDependency.DependencyFlags.SoftDependency)] // NsgpWheel loads first, see PadPrompts
 public sealed class Plugin : BaseUnityPlugin {
-    public const string Version = "0.1.0";
+    public const string Version = "0.6.0";
     internal static Plugin P;
     internal static Cfg C;
 

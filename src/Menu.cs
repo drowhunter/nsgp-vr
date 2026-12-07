@@ -162,6 +162,13 @@ internal sealed class Menu : MonoBehaviour {
         PollPad();
         const ushort sticks = Pad.LeftThumb | Pad.RightThumb;
         bool combo = (pad & sticks) == sticks && (padPrev & sticks) != sticks;
+        // NsgpWheel's F8 panel reads the same keys and pad. Only one menu at a time: while the panel is
+        // up this menu stays shut, so it can neither take those presses nor block player 1's input.
+        if (PadPrompts.WheelSetupOpen) {
+            if (Open) { Open = false; Plugin.Log("[NSGPVR] settings menu closed (wheel setup open)"); }
+            if (canvas != null && canvas.gameObject.activeSelf) canvas.gameObject.SetActive(false);
+            return;
+        }
         if (Input.GetKeyDown(Plugin.C.MenuKey.Value) || (combo && Plugin.C.MenuPadCombo.Value)) Toggle();
         if (canvas == null) Build();
         if (canvas.gameObject.activeSelf != Open) canvas.gameObject.SetActive(Open);
