@@ -27,6 +27,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<float> RearViewWidth, RearViewFov, RearViewTilt, RearViewGap;
     // Debug
     public readonly ConfigEntry<bool> StatusFile, VerboseLog, NoXr;
+    public readonly ConfigEntry<int> Layout;
 
     public Cfg(ConfigFile c) {
         Enabled = c.Bind("General", "Enabled", true, "Start OpenXR when the game starts.");
@@ -55,8 +56,8 @@ internal sealed class Cfg {
 
         HudPanel = c.Bind("HUD", "Enabled", true, "Show the race HUD on a floating panel.");
         HudDistance = c.Bind("HUD", "Distance", 1.6f, "Metres in front of you.");
-        HudWidth = c.Bind("HUD", "Width", 2.0f, "Metres.");
-        HudHeight = c.Bind("HUD", "Height", -0.15f, "Metres relative to eye level.");
+        HudWidth = c.Bind("HUD", "Width", 1.6f, "Metres.");
+        HudHeight = c.Bind("HUD", "Height", 0.1f, "Metres relative to eye level (of the panel's centre).");
         HudTilt = c.Bind("HUD", "Tilt", 5f, "Degrees the panel leans back.");
 
         Mirrors = c.Bind("Mirrors", "Enabled", true, "Working side mirrors in the cockpit view.");
@@ -75,6 +76,18 @@ internal sealed class Cfg {
         StatusFile = c.Bind("Debug", "StatusFile", true, "Write BepInEx/nsgpvr_state.json once a second (used by the test scripts).");
         VerboseLog = c.Bind("Debug", "VerboseLog", true, "Log a status line once a second.");
         NoXr = c.Bind("Debug", "NoXr", false, "Skip OpenXR but keep the test hooks (baseline screenshots).");
+        Layout = c.Bind("General", "LayoutVersion", 0, "Set by the mod: which default layout updates have been applied to this file.");
+
+        // Layout 1: the HUD panel is smaller and higher by default (2.0 m wide at 0.15 m below eye level
+        // put its bottom corners in front of the side mirrors). Move a file still on the old defaults.
+        if (Layout.Value < 1) {
+            if (Mathf.Approximately(HudWidth.Value, 2f) && Mathf.Approximately(HudHeight.Value, -0.15f)) {
+                HudWidth.Value = (float)HudWidth.DefaultValue;
+                HudHeight.Value = (float)HudHeight.DefaultValue;
+                Plugin.Log($"[NSGPVR] HUD panel moved to the new default size: {HudWidth.Value} m wide, {HudHeight.Value} m");
+            }
+            Layout.Value = 1;
+        }
     }
 }
 }

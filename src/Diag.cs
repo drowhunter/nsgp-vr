@@ -79,6 +79,43 @@ internal static class Diag {
 
     // The player car's chassis mesh as OBJ (car-local coordinates), its main texture as PNG, and the
     // driver's head position, for working out where the mirrors are.
+    // Every car model in the game: which parts reach further back than the chassis mesh's tail (the rear
+    // view's near plane used to sit just past that tail, so such a part floated in the mirror).
+    public static void WingCheck() {
+        var seen = new System.Collections.Generic.HashSet<GameObject>();
+        int models = 0;
+        try {
+            foreach (var tier in RaceDataLibrary.inst.tiers)
+                foreach (var td in tier.teamsInRace) {
+                    var t = td != null ? td.carTemplate : null;
+                    if (t == null || !seen.Add(t)) continue;
+                    models++;
+                    var root = t.transform;
+                    var ch = root.Find("Car_chasis");
+                    var mf = ch != null ? ch.GetComponent<MeshFilter>() : null;
+                    if (mf == null || mf.sharedMesh == null) { Plugin.Log($"[NSGPVR] wingcheck {t.name}: no chassis"); continue; }
+                    float tail = MinZ(mf, root);
+                    var sb = new StringBuilder($"[NSGPVR] wingcheck {t.name}: chassis tail {tail:F2}");
+                    foreach (var mr in t.GetComponentsInChildren<MeshRenderer>(false)) {
+                        var f = mr.GetComponent<MeshFilter>();
+                        if (!mr.enabled || f == null || f.sharedMesh == null || mr.transform == ch) continue;
+                        float z = MinZ(f, root);
+                        if (z < tail - 0.02f) sb.Append($", {mr.name} {z:F2} ({tail - z:F2} past)");
+                    }
+                    Plugin.Log(sb.ToString());
+                }
+        } catch (System.Exception e) { Plugin.Warn("wingcheck: " + e.Message); }
+        Plugin.Log($"[NSGPVR] wingcheck: {models} car models");
+    }
+
+    static float MinZ(MeshFilter f, Transform root) {
+        var b = f.sharedMesh.bounds;
+        var m = root.worldToLocalMatrix * f.transform.localToWorldMatrix;
+        float z = float.MaxValue;
+        for (int i = 0; i < 8; i++) z = Mathf.Min(z, m.MultiplyPoint3x4(new Vector3((i & 1) != 0 ? b.min.x : b.max.x, (i & 2) != 0 ? b.min.y : b.max.y, (i & 4) != 0 ? b.min.z : b.max.z)).z);
+        return z;
+    }
+
     public static void CarObj(string file) {
         var f = GameState.Follow;
         if (f == null || f.racingContext.vehicle == null) return;
@@ -177,6 +214,11 @@ internal sealed class Status : MonoBehaviour {
                 case "menu": VrRig.I?.MenuCommand(arg); break;
                 case "mirrorshot": VrRig.I?.SaveMirrors(arg); break;
                 case "carobj": Diag.CarObj(arg); break;
+                case "rearshot": VrRig.I?.SaveRearView(arg); break;
+                case "ghostcar": GhostCar.Set(arg, false); break;
+                case "aicar": GhostCar.Set(arg, true); break;
+                case "wingcheck": Diag.WingCheck(); break;
+                case "showown": RearView.ShowOwn = arg != "off"; break;
                 // Runs the game's own mid-race pit stop (transition, car animation, minigame).
                 case "pitstop": {
                     var f = GameState.Follow;
@@ -259,6 +301,84 @@ internal sealed class Status : MonoBehaviour {
             $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"fade\":{r.Fade:F2},\"fadePeak\":{r.TakeFadePeak():F2},\"mirrors\":{r.MirrorsActive},\"rearView\":{(r.RearViewShowing ? "true" : "false")},\"settingsOpen\":{(r.MenuOpen ? "true" : "false")},\"settingsTab\":\"{r.MenuTab}\",\"cursor\":{(ScreenCursor.Showing ? "true" : "false")},\"quitArmed\":{(QuitGuard.Armed ? "true" : "false")},\"toast\":{(ScreenToast.Showing ? "true" : "false")},\"cursorWhy\":\"{ScreenCursor.Why}\",\"inBox\":{(r.CarInPitBox ? "true" : "false")},\"padPrompts\":{(TWK.MouseControllerHide == 1 ? "true" : "false")},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
         System.Threading.Thread.CurrentThread.CurrentCulture = old;
         try { File.WriteAllText(Path.Combine(Paths.BepInExRootPath, "nsgpvr_state.json"), json); } catch { }
+    }
+}
+
+// Test hook: a lifeless copy of the player car's meshes parked a set distance behind its tail, following
+// it, so the rear-view mirror can be checked in Hot Lap, which has no other cars. "ghostcar 1.5" or "off".
+// "aicar 1.5" instead parks a copy of an AI team's car prefab (as the game spawns rivals), frozen.
+internal sealed class GhostCar : MonoBehaviour {
+    static GhostCar inst;
+    Transform car;
+    float gap, nose, side;
+
+    internal static void Set(string arg, bool ai) {
+        if (inst != null) { Destroy(inst.gameObject); inst = null; }
+        // "<gap> [<side>]": metres behind the tail (negative: overlapping), metres to the right.
+        var parts = arg.Split(' ');
+        float gap, side = 0f;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (arg == "off" || !float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out gap)) return;
+        if (parts.Length > 1) float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out side);
+        var f = GameState.Follow;
+        var car = f != null && f.racingContext != null && f.racingContext.vehicle != null ? f.racingContext.vehicle.transform : null;
+        if (car == null) return;
+        var root = new GameObject("NsgpVrGhostCar");
+        inst = root.AddComponent<GhostCar>();
+        inst.car = car; inst.gap = gap; inst.side = side; inst.nose = float.MinValue;
+        int n = 0;
+        if (ai) {
+            GameObject tmpl = null;
+            try {
+                var teams = RaceDataLibrary.inst.tiers[0].teamsInRace;
+                foreach (var td in teams) if (td != null && td.carTemplate != null && td.carTemplate.name != car.name.Replace("(Clone)", "")) { tmpl = td.carTemplate; break; }
+            } catch (System.Exception e) { Plugin.Warn("aicar: " + e.Message); }
+            if (tmpl == null) { Destroy(root); inst = null; return; }
+            var copy = Instantiate(tmpl, root.transform, false);
+            copy.transform.localPosition = Vector3.zero; copy.transform.localRotation = Quaternion.identity;
+            foreach (var b in copy.GetComponentsInChildren<MonoBehaviour>(true)) b.enabled = false;
+            foreach (var rb in copy.GetComponentsInChildren<Rigidbody>(true)) { rb.isKinematic = true; rb.detectCollisions = false; }
+            foreach (var c in copy.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            var ch = copy.transform.Find("Car_chasis");
+            var cmf = ch != null ? ch.GetComponent<MeshFilter>() : null;
+            if (cmf != null && cmf.sharedMesh != null) {
+                var b = cmf.sharedMesh.bounds; var m = copy.transform.worldToLocalMatrix * ch.localToWorldMatrix;
+                for (int i = 0; i < 8; i++) inst.nose = Mathf.Max(inst.nose, m.MultiplyPoint3x4(new Vector3((i & 1) != 0 ? b.min.x : b.max.x, (i & 2) != 0 ? b.min.y : b.max.y, (i & 4) != 0 ? b.min.z : b.max.z)).z);
+            }
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
+                Plugin.Log($"[NSGPVR] aicar renderer {r.name} {r.GetType().Name} on={r.enabled && r.gameObject.activeInHierarchy} layer {r.gameObject.layer} mats {string.Join(",", System.Array.ConvertAll(r.sharedMaterials, x => x != null ? x.name + "/" + x.shader.name : "null"))}");
+            Plugin.Log($"[NSGPVR] aicar: {tmpl.name}, nose at z {inst.nose:F2}, {gap:F2} behind the tail");
+            inst.LateUpdate();
+            return;
+        }
+        foreach (var mr in car.GetComponentsInChildren<MeshRenderer>(false)) {
+            var mf = mr.GetComponent<MeshFilter>();
+            if (!mr.enabled || mf == null || mf.sharedMesh == null) continue;
+            var go = new GameObject(mr.name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.layer = mr.gameObject.layer;
+            go.transform.SetParent(root.transform, false);
+            var m = car.worldToLocalMatrix * mr.transform.localToWorldMatrix;
+            go.transform.localPosition = m.GetColumn(3);
+            go.transform.localRotation = m.rotation;
+            go.transform.localScale = m.lossyScale;
+            go.GetComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+            go.GetComponent<MeshRenderer>().sharedMaterials = mr.sharedMaterials;
+            var b = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++) {
+                var p = new Vector3((i & 1) != 0 ? b.min.x : b.max.x, (i & 2) != 0 ? b.min.y : b.max.y, (i & 4) != 0 ? b.min.z : b.max.z);
+                if (mr.name == "Car_chasis") inst.nose = Mathf.Max(inst.nose, m.MultiplyPoint3x4(p).z);
+            }
+            n++;
+        }
+        if (inst.nose == float.MinValue) inst.nose = 2.5f;
+        Plugin.Log($"[NSGPVR] ghost car: {n} meshes, nose at z {inst.nose:F2}, {gap:F2} behind the tail");
+        inst.LateUpdate();
+    }
+
+    void LateUpdate() {
+        if (car == null) { Destroy(gameObject); return; }
+        float z = VrRig.I != null ? VrRig.I.RearTailZ : -2.5f;
+        transform.SetPositionAndRotation(car.TransformPoint(new Vector3(side, 0f, z - gap - nose)), car.rotation);
     }
 }
 }

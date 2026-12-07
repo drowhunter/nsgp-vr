@@ -1,10 +1,13 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace NsgpVr {
-// Floating rear-view mirror above the race HUD panel. A camera above the seat looks straight back,
-// with its near plane just past the car's tail so the car's own bodywork doesn't fill the picture;
-// the picture is shown flipped left-right, as a mirror shows it, on a panel in the rig's frame.
+// Floating rear-view mirror above the race HUD panel. A camera above the seat looks straight back; the
+// player's own car is hidden from it while it renders, so its bodywork doesn't fill the picture. (A near
+// plane just past the chassis tail did that before, but on many car models the rear wing reaches up to
+// 0.4 m further back, and it floated in the middle of the mirror.) The picture is shown flipped
+// left-right, as a mirror shows it, on a panel in the rig's frame.
 [DefaultExecutionOrder(32001)]
 internal sealed class RearView : MonoBehaviour {
     internal bool Showing;   // test hook
@@ -16,6 +19,10 @@ internal sealed class RearView : MonoBehaviour {
     RawImage image;
     Transform tailCar;
     float tailZ;
+    internal static bool ShowOwn;   // test hook: don't hide the player's car
+    readonly List<Renderer> own = new List<Renderer>();
+    readonly List<Renderer> hidden = new List<Renderer>();
+    float ownScanAt;
 
     void Build() {
         var cgo = new GameObject("NsgpVrRearViewCam");
@@ -25,6 +32,8 @@ internal sealed class RearView : MonoBehaviour {
         cam.depth = -40;
         cam.allowHDR = false;
         cam.enabled = false;
+        Camera.onPreCull += HideOwnCar;
+        Camera.onPostRender += ShowOwnCar;
 
         var pgo = new GameObject("NsgpVrRearView", typeof(RectTransform));
         pgo.layer = VrRig.Layer;
@@ -70,7 +79,8 @@ internal sealed class RearView : MonoBehaviour {
             cam.targetTexture = rt;
             image.texture = rt;
         }
-        if (car != tailCar) { tailCar = car; tailZ = TailZ(car); }
+        if (car != tailCar) { tailCar = car; tailZ = TailZ(car); ownScanAt = 0f; }
+        if (Time.unscaledTime >= ownScanAt) { ownScanAt = Time.unscaledTime + 1f; own.Clear(); car.GetComponentsInChildren(false, own); }
 
         // Camera: above the seat, on the car's centre line, looking straight back.
         var seat = car.InverseTransformPoint(rig.Rig.position);
@@ -84,7 +94,7 @@ internal sealed class RearView : MonoBehaviour {
         cam.aspect = Aspect;
         float hfov = Mathf.Clamp(Plugin.C.RearViewFov.Value, 20f, 140f) * Mathf.Deg2Rad;
         cam.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(hfov * 0.5f) / Aspect) * Mathf.Rad2Deg;
-        cam.nearClipPlane = Mathf.Max(0.3f, local.z - tailZ + 0.2f);
+        cam.nearClipPlane = 0.1f;
         cam.farClipPlane = 1500f;
         var eye = rig.Eye;
         cam.cullingMask = eye.cullingMask & ~(1 << Mirrors.QuadLayer) & ~(1 << VrRig.Layer);
@@ -105,18 +115,53 @@ internal sealed class RearView : MonoBehaviour {
         if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
     }
 
-    // The rearmost point of the car body (car-local z), from the chassis mesh bounds.
+    void HideOwnCar(Camera c) {
+        if (c != cam || ShowOwn) return;
+        hidden.Clear();
+        foreach (var r in own)
+            if (r != null && !r.forceRenderingOff) { r.forceRenderingOff = true; hidden.Add(r); }
+    }
+
+    void ShowOwnCar(Camera c) {
+        if (c != cam) return;
+        foreach (var r in hidden) if (r != null) r.forceRenderingOff = false;
+        hidden.Clear();
+    }
+
+    void OnDestroy() {
+        Camera.onPreCull -= HideOwnCar;
+        Camera.onPostRender -= ShowOwnCar;
+        ShowOwnCar(cam);
+    }
+
+    // The rearmost point of the car body (car-local z), from the chassis mesh's own bounds (the
+    // renderer's world-space box grows when the car is turned).
+    internal float TailZ() => tailZ;
     static float TailZ(Transform car) {
         var chassis = car.Find("Car_chasis");
-        var r = chassis != null ? chassis.GetComponent<Renderer>() : null;
-        if (r == null) return -2.5f;
-        var b = r.bounds;
+        var mf = chassis != null ? chassis.GetComponent<MeshFilter>() : null;
+        if (mf == null || mf.sharedMesh == null) return -2.5f;
+        var b = mf.sharedMesh.bounds;
+        var toCar = car.worldToLocalMatrix * chassis.localToWorldMatrix;
         float z = float.MaxValue;
         for (int i = 0; i < 8; i++) {
             var p = new Vector3((i & 1) != 0 ? b.min.x : b.max.x, (i & 2) != 0 ? b.min.y : b.max.y, (i & 4) != 0 ? b.min.z : b.max.z);
-            z = Mathf.Min(z, car.InverseTransformPoint(p).z);
+            z = Mathf.Min(z, toCar.MultiplyPoint3x4(p).z);
         }
+        Plugin.Log($"[NSGPVR] rear view: car tail at z {z:F2}");
         return z;
+    }
+
+    // Test hook: the picture as a PNG (as the camera sees it, not flipped).
+    internal void Save(string file) {
+        if (rt == null) return;
+        var prev = RenderTexture.active;
+        RenderTexture.active = rt;
+        var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+        RenderTexture.active = prev;
+        System.IO.File.WriteAllBytes(file, tex.EncodeToPNG());
+        Destroy(tex);
     }
 }
 }

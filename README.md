@@ -43,7 +43,8 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 - **Side mirrors:** the mod finds the two mirror glasses on the player car's chassis mesh. Each gets a camera at the head's reflection in the glass. It looks along the reflected ray through the glass centre, levelled to the horizon (the glass is below eye level), turned outward, and with a wide field of view (a flat glass this size mostly shows the car's own sidepod). The picture is drawn on the glass, seen only by the VR eye, and rendered only from the cockpit.
 - **Helmet:** whenever the race camera config hides the driver (onboard), the helmet is hidden from the VR eye only, including in the pits where the game shows it again.
 
-- **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, with its near plane just past the car's tail, and the picture is shown flipped like a mirror. It is hidden in the pits.
+- **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, and the picture is shown flipped like a mirror. Your own car is hidden from that camera while it draws, so none of its bodywork shows (on many car models the rear wing reaches up to 0.4 m behind the chassis, and a near plane at the tail left it floating in the mirror). It is hidden in the pits.
+- **HUD clear of the side mirrors:** the HUD panel is 1.6 m wide with its centre 0.1 m above eye level by default, so its bottom corners stay clear of the side mirrors in the cockpit view (the old 2.0 m at 0.15 m below eye level covered them). A config file still on the old defaults is moved once (`General.LayoutVersion`); other values are left alone.
 - **Settings menu:** F7, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Its sections are tabs (Mirrors, Rear view, HUD, Race view, Screen): LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. The pad is read through XInput, so it works whatever the game does with it; while the menu is open the game sees player 1's pad and keys as released, so LB/RB do not change the camera and the car coasts. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. Changes apply at once and are saved to the config file.
 - **Pad stays the input:** while player 1 has a pad, nudging the mouse or pressing one of the mod's keys (F7, F9, F10, F12) no longer switches the game (or NsgpWheel, if installed) to keyboard button prompts and keyboard input. A mouse click or any other key still does. `General.PadPrompts = false` restores the game's behaviour.
 - **No surprise quit:** pressing Back (B, Escape) on the title screen quits the game to desktop. The first press now only shows "Press B again to quit to desktop"; only a second press within 3 seconds quits. A Quit picked in a menu works as before. `General.ConfirmQuit = false` turns this off.
@@ -115,6 +116,10 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 ./tests/mirrors.ps1
 ```
 
+```powershell
+./tests/rearhud.ps1
+```
+
 - `smoke.ps1` checks that OpenXR started, the head is tracked, the mode is Screen, and the virtual screen shows the window.
 - `race.ps1` goes title → Hot Lap → race, then checks:
   - stereo eyes
@@ -125,6 +130,10 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
   - pause → Screen and resume → Race
 
 - `mirrors.ps1` checks both side mirrors and the rear-view mirror render in the cockpit view, and that the settings menu opens (by command and by clicking both sticks of the virtual pad), saves a change and turns the mirrors off and on (putting every setting back). It also checks that moving the mouse and pressing F12 keep the pad's button prompts. It saves the side mirror pictures (`mirror_0.png` is the left mirror as its camera sees it; the glass shows it mirrored).
+- `rearhud.ps1` checks, in the cockpit view:
+  - your own car is hidden from the rear-view camera (test hook `showown`), and a car parked 1 m behind shows (test hook `ghostcar`, a copy of your car's meshes; Hot Lap has no other cars)
+  - the HUD panel is not left on the old default size and height
+  - it logs, for every car model in the game, which parts reach further back than the chassis tail (`wingcheck`)
 - `inrace.ps1` checks:
   - the loading screen on the virtual screen
   - a hint on the HUD panel

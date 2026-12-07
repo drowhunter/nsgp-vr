@@ -43,6 +43,8 @@ internal sealed class VrRig : MonoBehaviour {
     internal void MenuCommand(string arg) { menu?.Command(arg); }
     internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
     internal void SaveMirrors(string prefix) { if (mirrors != null) mirrors.Save(prefix); }
+    internal void SaveRearView(string file) { if (rearView != null) rearView.Save(file); }
+    internal float RearTailZ => rearView != null ? rearView.TailZ() : 0f;
     Vector3 recenterPos;
     float recenterYaw;
     bool needRecenter = true, raceToggledOff, mirrorSet;
