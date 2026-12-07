@@ -1,0 +1,12 @@
+[submodule "external/NewStarGP-TelemetryMod"]
+	path = external/NewStarGP-TelemetryMod
+	url = https://github.com/Unity-Telemetry-Mods/NewStarGP-TelemetryMod.git
+[submodule "external/nsgp-ffb"]
+	path = external/nsgp-ffb
+	url = https://github.com/drowhunter/nsgp-ffb.git
+[submodule "external/SharedLib"]
+	path = external/SharedLib
+	url = https://github.com/Unity-Telemetry-Mods/SharedLib.git
+[submodule "external/telemetry-lib"]
+	path = external/telemetry-lib
+	url = https://github.com/drowhunter/telemetry-lib.git

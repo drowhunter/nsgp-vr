@@ -8,6 +8,18 @@ BepInEx 5 plugin that adds OpenXR VR to New Star GP (Unity 2022.3, Mono, D3D11).
 
 The desktop window keeps showing the normal flat game.
 
+## Bundled mods
+
+The release bundle also carries two other New Star GP mods. See their own pages to learn how to set them up and use them:
+
+- **NsgpWheel**: DirectInput steering wheels, pedals, shifters and force feedback (F8 opens its setup). <https://github.com/drowhunter/nsgp-ffb>
+- **New Star GP Telemetry Mod**: sends live car telemetry over UDP for motion rigs and other telemetry apps. <https://github.com/Unity-Telemetry-Mods/NewStarGP-TelemetryMod>
+
+## Install
+
+- **Setup (`NSGPVR_Bundle_<version>_Setup.exe`):** exit the game and run it. It finds New Star GP in your Steam libraries (or browse to the folder with `NSGP.exe`), then lets you untick any of the three mods; at least one must stay selected. It installs BepInEx 5.4.23.2 if the game doesn't have it yet, and reuses an existing BepInEx 5.
+- **ZIP (`NSGPVR_Bundle_<version>.zip`):** extract it into the game folder, next to `NSGP.exe`. It installs BepInEx and all three mods.
+
 ## How it works
 
 The game ships without XR, so the plugin starts Unity's own OpenXR plugin at runtime. It uses XR Management and OpenXR, recompiled by [uuvr](../../uuvr) (GPL-3). The plugin owns one stereo camera:
@@ -51,6 +63,20 @@ The build compiles against `..\New Star GP\release\NSGP_Data\Managed`. On the fi
 - `NSGP_Data\UnitySubsystems\UnityOpenXR\UnitySubsystemsManifest.json`
 
 Deploy never overwrites an existing BepInEx loader file that differs.
+
+### Release bundle
+
+```powershell
+git submodule update --init
+./build_installer.ps1
+```
+
+The other mods are git submodules in `external/`: `nsgp-ffb` (NsgpWheel), `NewStarGP-TelemetryMod`, and the telemetry mod's build dependencies `SharedLib` and `telemetry-lib`. `build_installer.ps1` builds all three plugins (NsgpWheel needs CMake and the MSVC tools for its native DirectInput bridge) and writes into `build\`:
+
+- `NSGPVR_Bundle_<version>.zip`: a game-folder tree with BepInEx 5.4.23.2 and all three plugins.
+- `NSGPVR_Bundle_<version>_Setup.exe`: Inno Setup 6 installer (`ISCC.exe` on `PATH`) from `installer\setup.iss`, with a checkbox per mod. `-NoSetup` skips it.
+
+It requires the pinned BepInEx 5.4.23.2 x64 ZIP (`-Loader`).
 
 ## Automated tests (no headset, no hands)
 
