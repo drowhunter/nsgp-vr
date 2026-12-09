@@ -88,7 +88,7 @@ Check (Until { param($s) $s.settingsOpen }) 'both sticks open it again'
 Pad hold LS; Pad hold RS; Start-Sleep -Milliseconds 300; Pad release LS; Pad release RS
 Check (Until { param($s) -not $s.settingsOpen }) 'and both sticks close it'
 
-# Button prompts stay on the pad's icons when the mouse is nudged or a mod hotkey (F12 recenter) is
+# Button prompts stay on the pad's icons when the mouse is nudged or a mod hotkey (F2 recenter) is
 # pressed, as happens with the headset on.
 Add-Type -Namespace W -Name U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -98,9 +98,22 @@ Invoke-VrMod game focus | Out-Null
 Pad trigger rt 0.3; Start-Sleep -Milliseconds 300; Pad reset
 Check (Until { param($s) $s.padPrompts }) 'pad in use: controller prompts'
 foreach ($i in 1..10) { [W.U]::SetCursorPos(400 + $i * 15, 300 + $i * 7) | Out-Null; Start-Sleep -Milliseconds 50 }
-[W.U]::keybd_event(0x7B, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.U]::keybd_event(0x7B, 0, 2, [UIntPtr]::Zero)
+[W.U]::keybd_event(0x71, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.U]::keybd_event(0x71, 0, 2, [UIntPtr]::Zero)
 Start-Sleep 1.5
-Check ((Get-State).padPrompts) 'mouse movement and F12 keep the controller prompts'
+Check ((Get-State).padPrompts) 'mouse movement and F2 keep the controller prompts'
+
+# Bindable mirror buttons: bind Y to "turn outward" by pressing it, then Y turns the mirrors outward by a
+# degree (held, it repeats). The binding and the angle are put back.
+$out = [double](Cfg-Value 'Mirrors' 'Outward')
+Send-Cmd 'menu open'; Send-Cmd 'menu select Button: turn outward'; Send-Cmd 'menu activate'; Start-Sleep 0.5
+Pad tap Y
+Check (Until { param($s) (Cfg-Value 'Mirrors' 'OutwardButton') -eq 'Pad:Y' }) "pressing Y binds it ($(Cfg-Value 'Mirrors' 'OutwardButton'))"
+Send-Cmd 'menu close'; Start-Sleep 0.5
+Pad tap Y
+Check (Until { param($s) [double](Cfg-Value 'Mirrors' 'Outward') -eq [Math]::Min(60, [Math]::Round($out) + 1) }) "Y turns the mirrors outward ($out -> $(Cfg-Value 'Mirrors' 'Outward'))"
+Send-Cmd 'menu open'; Send-Cmd 'menu select Button: turn outward'; Send-Cmd 'menu reset'
+Send-Cmd 'menu select Turned outward'; Send-Cmd 'menu reset'; Send-Cmd 'menu close'
+Check (Until { param($s) (Cfg-Value 'Mirrors' 'OutwardButton') -eq '' }) 'the binding clears'
 
 Head '0,0,0' 'yaw=30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-left' | Out-Null
 Head '0,0,0' 'yaw=-30 pitch=-15'; Start-Sleep -Milliseconds 400; Dump-Eyes 'look-right' | Out-Null

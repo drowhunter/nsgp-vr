@@ -21,6 +21,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<bool> Mirrors;
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
+    public readonly ConfigEntry<string> MirrorUpButton, MirrorDownButton, MirrorOutButton, MirrorInButton;
     // Rear-view mirror
     public readonly ConfigEntry<bool> RearView, MenuPadCombo, PadPrompts, ConfirmQuit, ClipCursor;
     public readonly ConfigEntry<int> RearViewResolution;
@@ -32,14 +33,14 @@ internal sealed class Cfg {
     public Cfg(ConfigFile c) {
         Enabled = c.Bind("General", "Enabled", true, "Start OpenXR when the game starts.");
         RenderScale = c.Bind("General", "RenderScale", 1f, new ConfigDescription("Eye texture resolution scale.", new AcceptableValueRange<float>(0.5f, 2f)));
-        RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F12, "Recenter the view.");
-        ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F9, "Switch the race view between 6DOF and the virtual screen.");
-        MenuKey = c.Bind("General", "MenuKey", KeyCode.F7, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
+        RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F2, "Recenter the view.");
+        ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F4, "Switch the race view between 6DOF and the virtual screen.");
+        MenuKey = c.Bind("General", "MenuKey", KeyCode.F3, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
         MenuPadCombo = c.Bind("General", "MenuPadCombo", true, "Clicking both sticks of an Xbox pad opens and closes the settings menu (D-pad adjusts, A toggles, X resets, B closes).");
         PadPrompts = c.Bind("General", "PadPrompts", true, "While a pad is connected, keep the game's controller button prompts: mouse movement and the mod's hotkeys no longer switch them to keyboard prompts (a mouse click or any other key still does).");
         ConfirmQuit = c.Bind("General", "ConfirmQuit", true, "On the title screen, Back (B, Escape) quits to desktop only when pressed twice within 3 seconds; the first press shows a warning.");
         ClipCursor = c.Bind("General", "ClipCursor", true, "While the game window has focus, keep the mouse inside it so a stray click can't move focus to another window. Released when the game loses focus.");
-        DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
+        DumpKey = c.Bind("Debug", "DumpKey", KeyCode.None, "Write every camera and canvas to the log (a debugging aid; no key by default).");
 
         ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");
         ScreenWidth = c.Bind("VirtualScreen", "Width", 3.2f, "Metres; height follows the window's aspect ratio.");
@@ -65,6 +66,11 @@ internal sealed class Cfg {
         MirrorResolution = c.Bind("Mirrors", "Resolution", 384, new ConfigDescription("Width in pixels of each mirror's picture.", new AcceptableValueRange<int>(64, 2048)));
         MirrorFov = c.Bind("Mirrors", "FieldOfView", 60f, new ConfigDescription("Horizontal field of view of each mirror in degrees (a flat mirror of this size shows about 10).", new AcceptableValueRange<float>(10f, 120f)));
         MirrorTilt = c.Bind("Mirrors", "Tilt", -2f, new ConfigDescription("Degrees each mirror's view looks up (positive) or down (negative) from level.", new AcceptableValueRange<float>(-30f, 30f)));
+        const string bindHelp = " Set it in the settings menu (select it, press A or Enter, then press the key or button). Saved as Key:<Unity KeyCode>, Pad:<Xbox button> or Wheel:<device id>:<button number from 0>; empty for none.";
+        MirrorUpButton = c.Bind("Mirrors", "TiltUpButton", "", "Key or button that aims both side mirrors up by 1 degree (hold to repeat)." + bindHelp);
+        MirrorDownButton = c.Bind("Mirrors", "TiltDownButton", "", "Key or button that aims both side mirrors down by 1 degree." + bindHelp);
+        MirrorOutButton = c.Bind("Mirrors", "OutwardButton", "", "Key or button that turns both side mirrors outward by 1 degree." + bindHelp);
+        MirrorInButton = c.Bind("Mirrors", "InwardButton", "", "Key or button that turns both side mirrors inward by 1 degree." + bindHelp);
         MirrorOutward = c.Bind("Mirrors", "Outward", 20f, new ConfigDescription("Degrees each mirror's view is turned outward, away from the car's own sidepods.", new AcceptableValueRange<float>(-30f, 60f)));
 
         RearView = c.Bind("RearView", "Enabled", true, "Floating rear-view mirror above the race HUD.");
@@ -89,6 +95,21 @@ internal sealed class Cfg {
             }
             Layout.Value = 1;
         }
+        // Layout 2: the hotkeys left F6-F11, which OpenXR tools such as OFXR-Bridge take first (its pause,
+        // capture, logging and settings keys). Keys still on the old defaults move; changed ones stay.
+        if (Layout.Value < 2) {
+            Move(RecenterKey, KeyCode.F12);
+            Move(MenuKey, KeyCode.F7);
+            Move(ToggleRaceVrKey, KeyCode.F9);
+            Move(DumpKey, KeyCode.F10);
+            Layout.Value = 2;
+        }
+    }
+
+    static void Move(ConfigEntry<KeyCode> e, KeyCode oldDefault) {
+        if (e.Value != oldDefault) return;
+        e.Value = (KeyCode)e.DefaultValue;
+        Plugin.Log($"[NSGPVR] {e.Definition.Key} moved from {oldDefault} to {e.Value}");
     }
 }
 }

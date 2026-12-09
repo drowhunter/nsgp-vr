@@ -30,6 +30,7 @@ internal sealed class VrRig : MonoBehaviour {
     internal string PendingShot;   // test hook: PNG path for the next window copy
 
     Canvas screenCanvas;
+    Camera windowCam;
     RawImage screenImage;
     RenderTexture screenRT;
     UnityEngine.Rendering.CommandBuffer copyWindow;
@@ -81,6 +82,7 @@ internal sealed class VrRig : MonoBehaviour {
         mirrors = gameObject.AddComponent<Mirrors>();
         rearView = gameObject.AddComponent<RearView>();
         menu = gameObject.AddComponent<Menu>();
+        gameObject.AddComponent<Binds>();
         gameObject.AddComponent<Status>();
         Application.onBeforeRender += OnBeforeRender;
         SetMode(Mode.Screen, "startup");
@@ -106,6 +108,19 @@ internal sealed class VrRig : MonoBehaviour {
         Eye.depth = 100;
         XRDevice.DisableAutoXRCameraTracking(Eye, true);
 
+        // An empty flat camera that only clears the game window. When no game camera draws to the window
+        // (the Race Tips loading screen once the track has loaded), Unity lays Screen Space Overlay canvases
+        // out at the eye texture's size and stops updating the window, so the virtual screen kept showing
+        // the loading spinner instead of the "continue" button.
+        windowCam = new GameObject("NsgpVrWindow").AddComponent<Camera>();
+        windowCam.transform.SetParent(Rig, false);
+        windowCam.stereoTargetEye = StereoTargetEyeMask.None;
+        windowCam.depth = -1000;
+        windowCam.cullingMask = 0;
+        windowCam.clearFlags = CameraClearFlags.SolidColor;
+        windowCam.backgroundColor = Color.black;
+        windowCam.useOcclusionCulling = false;
+
         var cgo = new GameObject("NsgpVrScreen", typeof(RectTransform));
         cgo.layer = Layer;
         cgo.transform.SetParent(Rig, false);
@@ -130,6 +145,7 @@ internal sealed class VrRig : MonoBehaviour {
         Mode = m; ModeReason = reason;
         Plugin.Log($"[NSGPVR] mode={m} reason={reason}");
         screenCanvas.gameObject.SetActive(m == Mode.Screen);
+        windowCam.enabled = m == Mode.Screen;
         if (m == Mode.Race) {
             raceSource = GameState.Follow.Cam();
             smoothPos = GameState.Follow.transform.position;
@@ -151,7 +167,7 @@ internal sealed class VrRig : MonoBehaviour {
         bool race = GameState.RaceCamLive(out reason);
         if (race && !Plugin.C.RaceVr.Value) { race = false; reason = "Race.Enabled=false"; }
         if (race && raceToggledOff) { race = false; reason = "toggled off (hotkey)"; }
-        if (race && PadPrompts.WheelSetupOpen) { race = false; reason = "wheel setup (F8)"; }
+        if (race && PadPrompts.WheelSetupOpen) { race = false; reason = "wheel setup"; }
         var want = race ? Mode.Race : Mode.Screen;
         if (want == Mode) { pendingFrames = 0; ModeReason = reason; return; }
         // A few frames of agreement so camera swaps at the countdown don't flicker.

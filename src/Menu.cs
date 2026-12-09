@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace NsgpVr {
 // In-headset settings menu: a panel in front of you, in the virtual screen and in the race view.
-// MenuKey (F7), or clicking both sticks of an Xbox pad, opens and closes it. Each section is a tab:
+// MenuKey (F3), or clicking both sticks of an Xbox pad, opens and closes it. Each section is a tab:
 // LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter (A) toggles
 // or runs, Backspace (X) resets to the default, B closes. Changes apply at once and are saved to the
 // config file. The pad is read through XInput directly, so it works whatever the game does with it;
@@ -62,6 +62,13 @@ internal sealed class Menu : MonoBehaviour {
         public override void Reset() { E.Value = (int)E.DefaultValue; }
     }
 
+    sealed class Bind : Item {
+        public ConfigEntry<string> E;
+        public override string Value => Binds.Describe(E);
+        public override void Activate() { Binds.I?.StartCapture(E); }
+        public override void Reset() { E.Value = ""; }
+    }
+
     sealed class Tab { public string Name; public readonly List<Item> Items = new List<Item>(); }
     readonly List<Tab> tabs = new List<Tab>();
     int tab, sel;
@@ -80,6 +87,10 @@ internal sealed class Menu : MonoBehaviour {
         Cur.Add(new Float { Label = "Turned outward", E = c.MirrorOutward, Step = 1f, Min = -30f, Max = 60f, Unit = "°" });
         Cur.Add(new Float { Label = "Tilt (up +, down -)", E = c.MirrorTilt, Step = 1f, Min = -30f, Max = 30f, Unit = "°" });
         Cur.Add(new Int { Label = "Resolution", E = c.MirrorResolution, Step = 64, Min = 64, Max = 2048 });
+        Cur.Add(new Bind { Label = "Button: tilt up", E = c.MirrorUpButton });
+        Cur.Add(new Bind { Label = "Button: tilt down", E = c.MirrorDownButton });
+        Cur.Add(new Bind { Label = "Button: turn outward", E = c.MirrorOutButton });
+        Cur.Add(new Bind { Label = "Button: turn inward", E = c.MirrorInButton });
         Head("Rear view");
         Cur.Add(new Bool { Label = "Rear-view mirror", E = c.RearView });
         Cur.Add(new Float { Label = "Width", E = c.RearViewWidth, Step = 0.05f, Min = 0.2f, Max = 2f, Unit = " m" });
@@ -118,7 +129,7 @@ internal sealed class Menu : MonoBehaviour {
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.sortingOrder = 500;
         go.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 3f;
-        ((RectTransform)go.transform).sizeDelta = new Vector2(900f, 430f);
+        ((RectTransform)go.transform).sizeDelta = new Vector2(900f, 560f);
         var bg = new GameObject("Background", typeof(RectTransform));
         bg.layer = VrRig.Layer;
         bg.transform.SetParent(go.transform, false);
@@ -160,9 +171,10 @@ internal sealed class Menu : MonoBehaviour {
     void Update() {
         if (VrRig.I == null || VrRig.I.Rig == null) return;
         PollPad();
+        PadButtons = pad;
         const ushort sticks = Pad.LeftThumb | Pad.RightThumb;
         bool combo = (pad & sticks) == sticks && (padPrev & sticks) != sticks;
-        // NsgpWheel's F8 panel reads the same keys and pad. Only one menu at a time: while the panel is
+        // NsgpWheel's setup panel reads the same keys and pad. Only one menu at a time: while the panel is
         // up this menu stays shut, so it can neither take those presses nor block player 1's input.
         if (PadPrompts.WheelSetupOpen) {
             if (Open) { Open = false; Plugin.Log("[NSGPVR] settings menu closed (wheel setup open)"); }
@@ -173,6 +185,8 @@ internal sealed class Menu : MonoBehaviour {
         if (canvas == null) Build();
         if (canvas.gameObject.activeSelf != Open) canvas.gameObject.SetActive(Open);
         if (!Open) return;
+        // While a button is being bound, every press belongs to the binding.
+        if (Binds.Capturing) { repeatAt = 0f; return; }
 
         if (Pressed(KeyCode.RightBracket, KeyCode.PageDown, KeyCode.Keypad3, Pad.RB)) SwitchTab(1);
         if (Pressed(KeyCode.LeftBracket, KeyCode.PageUp, KeyCode.Keypad9, Pad.LB)) SwitchTab(-1);
@@ -197,6 +211,7 @@ internal sealed class Menu : MonoBehaviour {
     [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState")] static extern uint XInputGetState910(uint index, out XInputState state);
     static int xinput;   // 0 untried, 1 xinput1_4, 2 xinput9_1_0, -1 none
     ushort pad, padPrev;
+    internal static ushort PadButtons;   // every connected pad's buttons this frame
     float nextPadScan;
     readonly bool[] padConnected = new bool[4];
 
@@ -291,7 +306,7 @@ internal sealed class Menu : MonoBehaviour {
     void Render() {
         var sb = new StringBuilder();
         sb.Append("<b>NSGPVR settings</b>   <color=#8899aa><size=22>").Append(Plugin.C.MenuKey.Value)
-          .Append(" or both sticks: close   Up/Down select   Left/Right change   A toggle   X default</size></color>\n");
+          .Append(" or both sticks: close   Up/Down select   Left/Right change   A toggle/bind   X default</size></color>\n");
         sb.Append("<size=26><color=#8899aa>LB / [    </color>");
         for (int t = 0; t < tabs.Count; t++) {
             if (t > 0) sb.Append("<color=#445566>  |  </color>");

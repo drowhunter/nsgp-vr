@@ -6,7 +6,7 @@ namespace NsgpVr {
 [BepInPlugin("local.nsgp.vr", "New Star GP VR", Version)]
 [BepInDependency("local.nsgp.directinput", BepInDependency.DependencyFlags.SoftDependency)] // NsgpWheel loads first, see PadPrompts
 public sealed class Plugin : BaseUnityPlugin {
-    public const string Version = "0.6.1";
+    public const string Version = "0.6.2";
     internal static Plugin P;
     internal static Cfg C;
 
@@ -17,10 +17,10 @@ public sealed class Plugin : BaseUnityPlugin {
         P = this;
         C = new Cfg(Config);
         if (!C.Enabled.Value) { Log("disabled in config"); return; }
-        // F8 opens NsgpWheel's setup menu; earlier versions used it for this menu too.
-        if (C.MenuKey.Value == KeyCode.F8 && BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("local.nsgp.directinput")) {
-            C.MenuKey.Value = KeyCode.F7;
-            Log("settings menu key moved from F8 to F7 (F8 opens NsgpWheel's setup)");
+        // Early versions opened this menu with F8.
+        if (C.MenuKey.Value == KeyCode.F8) {
+            C.MenuKey.Value = (KeyCode)C.MenuKey.DefaultValue;
+            Log("settings menu key moved from F8 to " + C.MenuKey.Value);
         }
         var harmony = new Harmony("local.nsgp.vr");
         harmony.PatchAll(typeof(Plugin).Assembly);

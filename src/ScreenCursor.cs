@@ -40,7 +40,7 @@ internal sealed class ScreenCursor : MonoBehaviour {
         if (m != lastMouse || Input.GetMouseButton(0) || Input.GetMouseButton(1)) { lastMouse = m; movedAt = Time.unscaledTime; }
         bool inside = m.x >= 0f && m.y >= 0f && m.x <= Screen.width && m.y <= Screen.height;
         bool recent = Time.unscaledTime - movedAt < IdleHide;
-        // NsgpWheel's F8 panel hides the game's pointer and reads the real mouse, so follow that.
+        // NsgpWheel's setup panel hides the game's pointer and reads the real mouse, so follow that.
         bool wheelSetup = PadPrompts.WheelSetupOpen;
         bool gameShowsPointer = TWK.MouseControllerHide == 0 && !wheelSetup;
         var pos = wheelSetup ? (Vector2)m : PointerPosition(m);

@@ -25,7 +25,8 @@ static class PadPrompts {
     static bool ModKey(KeyCode k) => k != KeyCode.None && (Input.GetKey(k) || Input.GetKeyUp(k));
     static bool ModKeyActive() {
         var c = Plugin.C;
-        return ModKey(c.MenuKey.Value) || ModKey(c.RecenterKey.Value) || ModKey(c.ToggleRaceVrKey.Value) || ModKey(c.DumpKey.Value);
+        return ModKey(c.MenuKey.Value) || ModKey(c.RecenterKey.Value) || ModKey(c.ToggleRaceVrKey.Value) || ModKey(c.DumpKey.Value)
+            || Binds.KeyActive(ModKey);
     }
 
     static bool Clicked() => Input.GetMouseButton(0) || Input.GetMouseButton(1);
@@ -69,7 +70,7 @@ static class PadPrompts {
     }
     static System.Reflection.FieldInfo modeField, wheelInstance, wheelSetup;
 
-    // NsgpWheel's F8 setup panel is open. It is drawn on the desktop window only, so the headset
+    // NsgpWheel's setup panel is open. It is drawn on the desktop window only, so the headset
     // has to show the virtual screen (and a cursor on it) while it is up.
     internal static bool WheelSetupOpen {
         get {
