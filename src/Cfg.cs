@@ -22,7 +22,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
     // Rear-view mirror
-    public readonly ConfigEntry<bool> RearView, MenuPadCombo, PadPrompts, ConfirmQuit;
+    public readonly ConfigEntry<bool> RearView, MenuPadCombo, PadPrompts, ConfirmQuit, ClipCursor;
     public readonly ConfigEntry<int> RearViewResolution;
     public readonly ConfigEntry<float> RearViewWidth, RearViewFov, RearViewTilt, RearViewGap;
     // Debug
@@ -38,6 +38,7 @@ internal sealed class Cfg {
         MenuPadCombo = c.Bind("General", "MenuPadCombo", true, "Clicking both sticks of an Xbox pad opens and closes the settings menu (D-pad adjusts, A toggles, X resets, B closes).");
         PadPrompts = c.Bind("General", "PadPrompts", true, "While a pad is connected, keep the game's controller button prompts: mouse movement and the mod's hotkeys no longer switch them to keyboard prompts (a mouse click or any other key still does).");
         ConfirmQuit = c.Bind("General", "ConfirmQuit", true, "On the title screen, Back (B, Escape) quits to desktop only when pressed twice within 3 seconds; the first press shows a warning.");
+        ClipCursor = c.Bind("General", "ClipCursor", true, "While the game window has focus, keep the mouse inside it so a stray click can't move focus to another window. Released when the game loses focus.");
         DumpKey = c.Bind("Debug", "DumpKey", KeyCode.F10, "Write every camera and canvas to the log.");
 
         ScreenDistance = c.Bind("VirtualScreen", "Distance", 2.2f, "Metres in front of you.");

@@ -288,7 +288,7 @@ internal sealed class Status : MonoBehaviour {
         var f = GameState.Follow;
         var rig = r.Rig ? r.Rig.position : Vector3.zero;
         string line = $"xr={Xr.Running} mode={r.Mode} reason={r.ModeReason} cam={GameState.CameraState} race={GameState.RaceState} paused={GameState.RacePaused} " +
-            $"cfg={GameState.FollowConfig} head={(r.HeadValid ? r.HeadLocalPos.ToString("F2") : "none")} rig={rig:F1} shots={r.ScreenFrames}";
+            $"cfg={GameState.FollowConfig} head={(r.HeadValid ? r.HeadLocalPos.ToString("F2") : "none")} rig={rig:F1} shots={r.ScreenFrames} focused={Application.isFocused} foreground={CursorClip.Foreground}";
         if (Plugin.C.VerboseLog.Value) Plugin.Log("[NSGPVR] status " + line);
         if (!Plugin.C.StatusFile.Value) return;
         var old = System.Threading.Thread.CurrentThread.CurrentCulture;

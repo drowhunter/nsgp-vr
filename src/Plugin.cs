@@ -30,6 +30,7 @@ public sealed class Plugin : BaseUnityPlugin {
         DontDestroyOnLoad(go);
         go.hideFlags = HideFlags.HideAndDontSave;
         go.AddComponent<VrRig>();
+        go.AddComponent<CursorClip>();
         Log($"NSGPVR {Version} loaded");
     }
 }
