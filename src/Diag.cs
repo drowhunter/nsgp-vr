@@ -108,6 +108,50 @@ internal static class Diag {
         Plugin.Log($"[NSGPVR] wingcheck: {models} car models");
     }
 
+    // Every car model in the game: where the side mirror search puts the glasses, seen from the driver's
+    // helmet. With a folder, also each chassis as OBJ (car-local) for a closer look.
+    public static void MirrorScan(string dir) {
+        var seen = new System.Collections.Generic.HashSet<Mesh>();
+        int models = 0, ok = 0;
+        try {
+            foreach (var tier in RaceDataLibrary.inst.tiers)
+                foreach (var td in tier.teamsInRace) {
+                    var t = td != null ? td.carTemplate : null;
+                    var root = t != null ? t.transform : null;
+                    var ch = root != null ? root.Find("Car_chasis") : null;
+                    var mf = ch != null ? ch.GetComponent<MeshFilter>() : null;
+                    if (mf == null || mf.sharedMesh == null || !seen.Add(mf.sharedMesh)) continue;
+                    models++;
+                    var mesh = mf.sharedMesh;
+                    if (!mesh.isReadable) { Plugin.Log($"[NSGPVR] mirrorscan {mesh.name} ({t.name}): not readable"); continue; }
+                    var toCar = root.worldToLocalMatrix * ch.localToWorldMatrix;
+                    // The cockpit camera sits about 0.34 above the car's origin, 0.65 to 0.9 behind it: try the range.
+                    var head = new Vector3(0f, 0.34f, -0.75f);
+                    var line = new StringBuilder($"[NSGPVR] mirrorscan {mesh.name} ({td.teamName}):");
+                    bool any = false;
+                    foreach (var hz in new[] { -0.6f, -0.75f, -0.9f }) {
+                        string why;
+                        var g = Mirrors.Detect(mesh, toCar, new Vector3(0f, 0.34f, hz), out why);
+                        if (g == null) line.Append($" | head z {hz:F2}: none ({why})");
+                        else { any = true; line.Append($" | head z {hz:F2}: {g[0].center:F3} n {g[0].normal:F2} {g[0].width:F3}x{g[0].height:F3}"); }
+                    }
+                    { string why; var g = Mirrors.Detect(mesh, toCar, head, out why, true);
+                      line.Append(g == null ? $" | old: none ({why})" : $" | old: {g[0].center:F3} n {g[0].normal:F2} {g[0].width:F3}x{g[0].height:F3}"); }
+                    if (any) ok++;
+                    Plugin.Log(line.ToString());
+                    if (dir.Length > 0) {
+                        var sb = new StringBuilder($"# camera(car-local) {head.x:F3} {head.y:F3} {head.z:F3}\n");
+                        var inv = System.Globalization.CultureInfo.InvariantCulture;
+                        foreach (var v in mesh.vertices) { var p = toCar.MultiplyPoint3x4(v); sb.Append("v ").Append(p.x.ToString("F4", inv)).Append(' ').Append(p.y.ToString("F4", inv)).Append(' ').Append(p.z.ToString("F4", inv)).Append('\n'); }
+                        var tri = mesh.triangles;
+                        for (int i = 0; i < tri.Length; i += 3) sb.Append($"f {tri[i] + 1} {tri[i + 1] + 1} {tri[i + 2] + 1}\n");
+                        File.WriteAllText(Path.Combine(dir, mesh.name + ".obj"), sb.ToString());
+                    }
+                }
+        } catch (System.Exception e) { Plugin.Warn("mirrorscan: " + e); }
+        Plugin.Log($"[NSGPVR] mirrorscan: {ok} of {models} car models have mirrors");
+    }
+
     static float MinZ(MeshFilter f, Transform root) {
         var b = f.sharedMesh.bounds;
         var m = root.worldToLocalMatrix * f.transform.localToWorldMatrix;
@@ -218,6 +262,7 @@ internal sealed class Status : MonoBehaviour {
                 case "ghostcar": GhostCar.Set(arg, false); break;
                 case "aicar": GhostCar.Set(arg, true); break;
                 case "wingcheck": Diag.WingCheck(); break;
+                case "mirrorscan": Diag.MirrorScan(arg); break;
                 case "showown": RearView.ShowOwn = arg != "off"; break;
                 // Runs the game's own mid-race pit stop (transition, car animation, minigame).
                 case "pitstop": {
@@ -298,7 +343,7 @@ internal sealed class Status : MonoBehaviour {
             $"\"mode\":\"{r.Mode}\",\"reason\":\"{r.ModeReason}\",\"cameraState\":\"{GameState.CameraState}\",\"raceState\":\"{GameState.RaceState}\"," +
             $"\"paused\":{GameState.RacePaused},\"followConfig\":{GameState.FollowConfig},\"follow\":{(f != null ? "true" : "false")}," +
             $"\"headValid\":{(r.HeadValid ? "true" : "false")},\"head\":[{r.HeadLocalPos.x:F3},{r.HeadLocalPos.y:F3},{r.HeadLocalPos.z:F3}]," +
-            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"fade\":{r.Fade:F2},\"fadePeak\":{r.TakeFadePeak():F2},\"mirrors\":{r.MirrorsActive},\"rearView\":{(r.RearViewShowing ? "true" : "false")},\"settingsOpen\":{(r.MenuOpen ? "true" : "false")},\"settingsTab\":\"{r.MenuTab}\",\"cursor\":{(ScreenCursor.Showing ? "true" : "false")},\"quitArmed\":{(QuitGuard.Armed ? "true" : "false")},\"toast\":{(ScreenToast.Showing ? "true" : "false")},\"cursorWhy\":\"{ScreenCursor.Why}\",\"inBox\":{(r.CarInPitBox ? "true" : "false")},\"padPrompts\":{(TWK.MouseControllerHide == 1 ? "true" : "false")},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
+            $"\"rig\":[{rig.x:F2},{rig.y:F2},{rig.z:F2}],\"pit\":{(r.PitView != null ? "true" : "false")},\"menu\":\"{GameState.ActiveRaceMenu()}\",\"helmetHidden\":{r.HelmetHidden},\"fade\":{r.Fade:F2},\"fadePeak\":{r.TakeFadePeak():F2},\"mirrors\":{r.MirrorsActive},\"rearView\":{(r.RearViewShowing ? "true" : "false")},\"settingsOpen\":{(r.MenuOpen ? "true" : "false")},\"settingsTab\":\"{r.MenuTab}\",\"binding\":{(Binds.Capturing ? "true" : "false")},\"cursor\":{(ScreenCursor.Showing ? "true" : "false")},\"quitArmed\":{(QuitGuard.Armed ? "true" : "false")},\"toast\":{(ScreenToast.Showing ? "true" : "false")},\"cursorWhy\":\"{ScreenCursor.Why}\",\"inBox\":{(r.CarInPitBox ? "true" : "false")},\"padPrompts\":{(TWK.MouseControllerHide == 1 ? "true" : "false")},\"screenFrames\":{r.ScreenFrames},\"hudCanvases\":{r.HudCanvases},\"followConfigs\":{(f != null && f.configs != null ? f.configs.Length : 0)}}}");
         System.Threading.Thread.CurrentThread.CurrentCulture = old;
         try { File.WriteAllText(Path.Combine(Paths.BepInExRootPath, "nsgpvr_state.json"), json); } catch { }
     }
