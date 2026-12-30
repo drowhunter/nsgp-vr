@@ -27,6 +27,7 @@ internal sealed class VrRig : MonoBehaviour {
     internal bool HeadValid;
     internal int ScreenFrames;
     internal bool CaptureEnabled = true;
+    bool captureLogged;
     internal string PendingShot;   // test hook: PNG path for the next window copy
 
     Canvas screenCanvas;
@@ -40,6 +41,8 @@ internal sealed class VrRig : MonoBehaviour {
     Menu menu;
     internal bool RearViewShowing => rearView != null && rearView.Showing;
     internal bool MenuOpen => menu != null && menu.Open;
+    internal string MenuItem => menu != null ? menu.ItemName : "";
+    internal bool MenuBlocksInput => menu != null && menu.BlocksInput;
     internal string MenuTab => menu != null ? menu.TabName : "";
     internal void MenuCommand(string arg) { menu?.Command(arg); }
     internal int MirrorsActive => mirrors != null ? mirrors.Active : 0;
@@ -180,7 +183,12 @@ internal sealed class VrRig : MonoBehaviour {
     void Update() {
         if (!Xr.Running || Rig == null) return;
         if (Input.GetKeyDown(Plugin.C.RecenterKey.Value)) { needRecenter = true; Plugin.Log("recenter"); }
-        if (Input.GetKeyDown(Plugin.C.ToggleRaceVrKey.Value)) { raceToggledOff = !raceToggledOff; Plugin.Log("race VR " + (raceToggledOff ? "off" : "on")); }
+        if (Input.GetKeyDown(Plugin.C.ToggleRaceVrKey.Value)) {
+            // Only where the change shows. Pressed by mistake in a menu (it is next to the settings menu's
+            // F3), it did nothing visible there, and then the race started on the virtual screen.
+            if (GameState.RaceCamLive(out string why)) SetRaceToggle(raceToggledOff);
+            else Plugin.Log($"[NSGPVR] {Plugin.C.ToggleRaceVrKey.Value} ignored: not in a race ({why})");
+        }
         if (Input.GetKeyDown(Plugin.C.DumpKey.Value)) Diag.Dump("hotkey");
         UpdateHead();
     }
@@ -339,12 +347,22 @@ internal sealed class VrRig : MonoBehaviour {
                 screenRT.name = "NsgpVrScreenRT";
                 screenImage.texture = screenRT;
             }
-            // ScreenCapture reads the wrong region while XR runs; blit the window's back buffer instead.
-            if (copyWindow == null) {
-                copyWindow = new UnityEngine.Rendering.CommandBuffer { name = "NSGPVR window copy" };
-                copyWindow.Blit(UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget, screenRT);
+            // While XR runs, Unity limits a blit from the back buffer to the eye texture's size, which cut off
+            // the right side of a 3840 wide window on a headset with 3072 wide eyes. ScreenCapture has no such
+            // limit, but has been seen reading the wrong region, so use it only when the window doesn't fit.
+            bool capture = XRSettings.eyeTextureWidth > 0 && (Screen.width > XRSettings.eyeTextureWidth || Screen.height > XRSettings.eyeTextureHeight);
+            if (capture != captureLogged) {
+                captureLogged = capture;
+                Plugin.Log($"[NSGPVR] window {Screen.width}x{Screen.height}, eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}: copying by {(capture ? "ScreenCapture" : "blit")}");
             }
-            Graphics.ExecuteCommandBuffer(copyWindow);
+            if (capture) ScreenCapture.CaptureScreenshotIntoRenderTexture(screenRT);
+            else {
+                if (copyWindow == null) {
+                    copyWindow = new UnityEngine.Rendering.CommandBuffer { name = "NSGPVR window copy" };
+                    copyWindow.Blit(UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget, screenRT);
+                }
+                Graphics.ExecuteCommandBuffer(copyWindow);
+            }
             ScreenFrames++;
             if (wantShot) { SavePng(screenRT, PendingShot); PendingShot = null; }
         }

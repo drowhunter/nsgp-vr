@@ -21,7 +21,7 @@ internal sealed class Cfg {
     public readonly ConfigEntry<bool> Mirrors;
     public readonly ConfigEntry<int> MirrorResolution;
     public readonly ConfigEntry<float> MirrorFov, MirrorOutward, MirrorTilt;
-    public readonly ConfigEntry<string> MirrorUpButton, MirrorDownButton, MirrorOutButton, MirrorInButton;
+    public readonly ConfigEntry<string> MirrorUpButton, MirrorDownButton, MirrorOutButton, MirrorInButton, MenuPrevTabButton, MenuNextTabButton;
     // Rear-view mirror
     public readonly ConfigEntry<bool> RearView, MenuPadCombo, PadPrompts, ConfirmQuit, ClipCursor;
     public readonly ConfigEntry<int> RearViewResolution;
@@ -34,7 +34,7 @@ internal sealed class Cfg {
         Enabled = c.Bind("General", "Enabled", true, "Start OpenXR when the game starts.");
         RenderScale = c.Bind("General", "RenderScale", 1f, new ConfigDescription("Eye texture resolution scale.", new AcceptableValueRange<float>(0.5f, 2f)));
         RecenterKey = c.Bind("General", "RecenterKey", KeyCode.F2, "Recenter the view.");
-        ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F4, "Switch the race view between 6DOF and the virtual screen.");
+        ToggleRaceVrKey = c.Bind("General", "ToggleRaceVrKey", KeyCode.F4, "Switch the race view between 6DOF and the virtual screen (only works during a race).");
         MenuKey = c.Bind("General", "MenuKey", KeyCode.F3, "Open the in-headset settings menu (arrow keys or numpad 8/2/4/6 to adjust, Enter toggles, Backspace resets).");
         MenuPadCombo = c.Bind("General", "MenuPadCombo", true, "Clicking both sticks of an Xbox pad opens and closes the settings menu (D-pad adjusts, A toggles, X resets, B closes).");
         PadPrompts = c.Bind("General", "PadPrompts", true, "While a pad is connected, keep the game's controller button prompts: mouse movement and the mod's hotkeys no longer switch them to keyboard prompts (a mouse click or any other key still does).");
@@ -71,6 +71,8 @@ internal sealed class Cfg {
         MirrorDownButton = c.Bind("Mirrors", "TiltDownButton", "", "Key or button that aims both side mirrors down by 1 degree." + bindHelp);
         MirrorOutButton = c.Bind("Mirrors", "OutwardButton", "", "Key or button that turns both side mirrors outward by 1 degree." + bindHelp);
         MirrorInButton = c.Bind("Mirrors", "InwardButton", "", "Key or button that turns both side mirrors inward by 1 degree." + bindHelp);
+        MenuPrevTabButton = c.Bind("General", "MenuPreviousTabButton", "", "Extra key or button that moves to the previous tab of the settings menu, besides [, PageUp and LB." + bindHelp);
+        MenuNextTabButton = c.Bind("General", "MenuNextTabButton", "", "Extra key or button that moves to the next tab of the settings menu, besides ], Tab, PageDown and RB." + bindHelp);
         MirrorOutward = c.Bind("Mirrors", "Outward", 20f, new ConfigDescription("Degrees each mirror's view is turned outward, away from the car's own sidepods.", new AcceptableValueRange<float>(-30f, 60f)));
 
         RearView = c.Bind("RearView", "Enabled", true, "Floating rear-view mirror above the race HUD.");

@@ -9,10 +9,13 @@ using UnityEngine.UI;
 namespace NsgpVr {
 // In-headset settings menu: a panel in front of you, in the virtual screen and in the race view.
 // MenuKey (F3), or clicking both sticks of an Xbox pad, opens and closes it. Each section is a tab:
-// LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter (A) toggles
-// or runs, Backspace (X) resets to the default, B closes. Changes apply at once and are saved to the
-// config file. The pad is read through XInput directly, so it works whatever the game does with it;
-// while the menu is open the game sees player 1's buttons and sticks as released (BlockGameInput).
+// LB/RB (Tab, [ and ], PageUp/PageDown, numpad 9/3, or a bound button) switch tabs, and so does Left/Right on the tab row,
+// one step above the first setting. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6,
+// D-pad) change it (hold to repeat), Enter (A) toggles or runs, Backspace (X) resets to the default, B
+// closes. Changes apply at once and are saved to the config file. The pad is read through XInput
+// directly, so it works whatever the game does with it; buttons mapped to a wheel in NsgpWheel's setup
+// count as the pad's. While the menu is open the game sees player 1's buttons and sticks as released
+// (BlockGameInput).
 internal sealed class Menu : MonoBehaviour {
     [HarmonyLib.HarmonyPatch]
     static class BlockGameInput {
@@ -24,10 +27,13 @@ internal sealed class Menu : MonoBehaviour {
         }
         static System.Reflection.FieldInfo idField;
         // Skipping the original leaves the result at false / 0: nothing pressed.
-        static bool Prefix(object __instance) => !(VrRig.I != null && VrRig.I.MenuOpen && (int)idField.GetValue(__instance) == 0);
+        static bool Prefix(object __instance) => !(VrRig.I != null && VrRig.I.MenuBlocksInput && (int)idField.GetValue(__instance) == 0);
     }
 
     internal bool Open;
+    // Also for a moment after it closes: the press that closed it (B is Back in the game) is not the game's.
+    int closedFrame = -10;
+    internal bool BlocksInput => Open || Time.frameCount - closedFrame <= 2;
 
     abstract class Item {
         public string Label;
@@ -71,7 +77,10 @@ internal sealed class Menu : MonoBehaviour {
 
     sealed class Tab { public string Name; public readonly List<Item> Items = new List<Item>(); }
     readonly List<Tab> tabs = new List<Tab>();
+    const int TabRow = -1;   // sel when the tab names are selected
     int tab, sel;
+    Item Selected => sel >= 0 ? items[sel] : null;
+    internal string ItemName => tabs.Count == 0 ? "" : sel < 0 ? "tabs" : items[sel].Label;
     List<Item> items => tabs[tab].Items;
     internal string TabName => tabs.Count > 0 ? tabs[tab].Name : "";
     float repeatAt;
@@ -116,6 +125,9 @@ internal sealed class Menu : MonoBehaviour {
         Cur.Add(new Float { Label = "Width", E = c.ScreenWidth, Step = 0.1f, Min = 0.5f, Max = 10f, Unit = " m" });
         Cur.Add(new Bool { Label = "Mouse cursor", E = c.ScreenCursor });
         Cur.Add(new Float { Label = "Height", E = c.ScreenHeight, Step = 0.05f, Min = -3f, Max = 3f, Unit = " m" });
+        Head("Menu");
+        Cur.Add(new Bind { Label = "Button: previous tab", E = c.MenuPrevTabButton });
+        Cur.Add(new Bind { Label = "Button: next tab", E = c.MenuNextTabButton });
     }
 
     List<Item> Cur => tabs[tabs.Count - 1].Items;
@@ -165,13 +177,19 @@ internal sealed class Menu : MonoBehaviour {
 
     internal void Toggle() {
         Open = !Open;
+        if (!Open) closedFrame = Time.frameCount;
         Plugin.Log("[NSGPVR] settings menu " + (Open ? "open" : "closed"));
     }
 
     void Update() {
         if (VrRig.I == null || VrRig.I.Rig == null) return;
         PollPad();
-        PadButtons = pad;
+        PadButtons = pad;   // the real pads only: a wheel button is bound as itself, not as the Xbox button it stands for
+        pad |= Binds.WheelMenuButtons(Open);
+        if (Open) {
+            if (Binds.Held(Plugin.C.MenuPrevTabButton.Value)) pad |= Pad.LB;
+            if (Binds.Held(Plugin.C.MenuNextTabButton.Value)) pad |= Pad.RB;
+        }
         const ushort sticks = Pad.LeftThumb | Pad.RightThumb;
         bool combo = (pad & sticks) == sticks && (padPrev & sticks) != sticks;
         // NsgpWheel's setup panel reads the same keys and pad. Only one menu at a time: while the panel is
@@ -188,14 +206,14 @@ internal sealed class Menu : MonoBehaviour {
         // While a button is being bound, every press belongs to the binding.
         if (Binds.Capturing) { repeatAt = 0f; return; }
 
-        if (Pressed(KeyCode.RightBracket, KeyCode.PageDown, KeyCode.Keypad3, Pad.RB)) SwitchTab(1);
+        if (Pressed(KeyCode.RightBracket, KeyCode.PageDown, KeyCode.Keypad3, Pad.RB) || Input.GetKeyDown(KeyCode.Tab)) SwitchTab(1);
         if (Pressed(KeyCode.LeftBracket, KeyCode.PageUp, KeyCode.Keypad9, Pad.LB)) SwitchTab(-1);
         if (Pressed(KeyCode.DownArrow, KeyCode.Keypad2, Pad.Down)) Move(1);
         if (Pressed(KeyCode.UpArrow, KeyCode.Keypad8, Pad.Up)) Move(-1);
-        if (Pressed(KeyCode.RightArrow, KeyCode.Keypad6, Pad.Right)) items[sel].Change(1);
-        if (Pressed(KeyCode.LeftArrow, KeyCode.Keypad4, Pad.Left)) items[sel].Change(-1);
-        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadDown(Pad.A)) items[sel].Activate();
-        if (Input.GetKeyDown(KeyCode.Backspace) || PadDown(Pad.X)) items[sel].Reset();
+        if (Pressed(KeyCode.RightArrow, KeyCode.Keypad6, Pad.Right)) Change(1);
+        if (Pressed(KeyCode.LeftArrow, KeyCode.Keypad4, Pad.Left)) Change(-1);
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || PadDown(Pad.A)) { if (sel < 0) Move(1); else Selected.Activate(); }
+        if (Input.GetKeyDown(KeyCode.Backspace) || PadDown(Pad.X)) Selected?.Reset();
         if (PadDown(Pad.B)) Toggle();
         if (!Input.anyKey && (pad & (Pad.Up | Pad.Down | Pad.Left | Pad.Right | Pad.LB | Pad.RB)) == 0) repeatAt = 0f;
     }
@@ -259,8 +277,9 @@ internal sealed class Menu : MonoBehaviour {
         return false;
     }
 
-    void Move(int dir) { sel = Mathf.Clamp(sel + dir, 0, items.Count - 1); }
-    void SwitchTab(int dir) { tab = (tab + dir + tabs.Count) % tabs.Count; sel = 0; }
+    void Move(int dir) { sel = Mathf.Clamp(sel + dir, TabRow, items.Count - 1); }
+    void Change(int dir) { if (sel < 0) SwitchTab(dir); else items[sel].Change(dir); }
+    void SwitchTab(int dir) { tab = (tab + dir + tabs.Count) % tabs.Count; if (sel >= 0) sel = 0; }
 
     // Test hook: "menu open|close|tab <name>|select <label>|change <n>|activate|reset". select looks in
     // the current tab first, then switches to the first tab that has the setting.
@@ -281,9 +300,9 @@ internal sealed class Menu : MonoBehaviour {
                 if (i >= 0) sel = i;
                 break;
             }
-            case "change": items[sel].Change(int.Parse(rest)); break;
-            case "activate": items[sel].Activate(); break;
-            case "reset": items[sel].Reset(); break;
+            case "change": Change(int.Parse(rest)); break;
+            case "activate": Selected?.Activate(); break;
+            case "reset": Selected?.Reset(); break;
         }
     }
 
@@ -306,14 +325,14 @@ internal sealed class Menu : MonoBehaviour {
     void Render() {
         var sb = new StringBuilder();
         sb.Append("<b>NSGPVR settings</b>   <color=#8899aa><size=22>").Append(Plugin.C.MenuKey.Value)
-          .Append(" or both sticks: close   Up/Down select   Left/Right change   A toggle/bind   X default</size></color>\n");
-        sb.Append("<size=26><color=#8899aa>LB / [    </color>");
+          .Append(" or both sticks: close   Up/Down select   Left/Right change   A / Enter toggle/bind   X / Backspace default</size></color>\n");
+        sb.Append("<size=22><color=#8899aa>LB / [   </color>");
         for (int t = 0; t < tabs.Count; t++) {
-            if (t > 0) sb.Append("<color=#445566>  |  </color>");
-            if (t == tab) sb.Append("<color=#ffd23f><b>").Append(tabs[t].Name).Append("</b></color>");
+            if (t > 0) sb.Append("<color=#445566> | </color>");
+            if (t == tab) sb.Append("<color=#ffd23f><b>").Append(sel < 0 ? "< " : "").Append(tabs[t].Name).Append(sel < 0 ? " >" : "").Append("</b></color>");
             else sb.Append("<color=#8899aa>").Append(tabs[t].Name).Append("</color>");
         }
-        sb.Append("<color=#8899aa>    ] / RB</color></size>\n\n");
+        sb.Append("<color=#8899aa>   ] / RB</color></size>\n\n");
         for (int i = 0; i < items.Count; i++) {
             var it = items[i];
             bool s = i == sel;

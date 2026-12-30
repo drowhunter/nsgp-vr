@@ -6,7 +6,14 @@ param([switch]$NoLaunch)
 
 function Pair([string]$Dir) { @((Join-Path $Dir 'xrsim_left.bmp'), (Join-Path $Dir 'xrsim_right.bmp')) }
 
-if (!$NoLaunch) { Enter-HotLap }
+Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra);'
+function Press-F4 { Invoke-VrMod game focus | Out-Null; [W.K]::keybd_event(0x73, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.K]::keybd_event(0x73, 0, 2, [UIntPtr]::Zero) }
+
+# F4 pressed before the race (on the loading screen) must not put the race on the virtual screen.
+if (!$NoLaunch) {
+    Enter-HotLap { Press-F4; Start-Sleep 1 }
+    Check ([bool](Select-String -Path $LogFile -Pattern 'F4 ignored: not in a race' -Quiet)) 'F4 before the race is ignored'
+}
 
 $s = Wait-State { param($s) $s.mode -eq 'Race' } 60 'Race view'
 Check $true "race view active (camera config $($s.followConfig) of $($s.followConfigs))"
@@ -56,6 +63,14 @@ for ($i = 0; $i -lt $n; $i++) {
     Check ($st.mode -eq 'Race' -and $st.followConfig -eq $i -and [double]$std -gt 10) "camera config $i in race view (std $std)"
 }
 Send-Cmd 'followcfg 4'
+
+# F4 in the race switches to the virtual screen and back.
+Press-F4
+$s = Wait-State { param($s) $s.mode -eq 'Screen' } 10 'Screen after F4'
+Check ($s.reason -like 'toggled off*') "F4 in the race shows the virtual screen ($($s.reason))"
+Press-F4
+Wait-State { param($s) $s.mode -eq 'Race' } 10 'Race after F4' | Out-Null
+Check $true 'F4 again returns to the race view'
 
 # Pause shows the virtual screen; resume returns to the race view.
 Pad tap START

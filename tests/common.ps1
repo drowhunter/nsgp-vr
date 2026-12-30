@@ -32,7 +32,13 @@ function Wait-State([scriptblock]$Cond, [int]$Timeout = 60, [string]$What = 'con
     throw "timed out waiting for $What; last state: $(Get-Content $StateFile -Raw -ErrorAction SilentlyContinue)"
 }
 
-function Send-Cmd([string]$Line) { Add-Content -LiteralPath (Join-Path $GameDir 'BepInEx\nsgpvr_cmd.txt') -Value $Line }
+# The game reads and deletes the file while running, so a write can collide with it; try again then.
+function Send-Cmd([string]$Line) {
+    for ($i = 0; ; $i++) {
+        try { Add-Content -LiteralPath (Join-Path $GameDir 'BepInEx\nsgpvr_cmd.txt') -Value $Line -ErrorAction Stop; return }
+        catch { if ($i -ge 20) { throw }; Start-Sleep -Milliseconds 50 }
+    }
+}
 
 # Screenshot of the game window taken by the mod itself (exact pixels, any DPI / monitor layout).
 function Shot([string]$Name) {

@@ -34,7 +34,7 @@ BepInEx and its own components keep their licenses. The installer puts them in `
 
 The game ships without XR, so the plugin starts Unity's own OpenXR plugin at runtime. It uses XR Management and OpenXR, recompiled by [uuvr](https://github.com/drowhunter/uuvr) (GPL-3, see [Third-party components](#third-party-components)). The plugin owns one stereo camera:
 
-- **Screen mode:** the camera sits in an empty space and looks at a panel. Each frame a command buffer copies the window's back buffer onto that panel. `ScreenCapture` reads the wrong region while XR runs, so the mod doesn't use it.
+- **Screen mode:** the camera sits in an empty space and looks at a panel. Each frame a command buffer copies the window's back buffer onto that panel. Unity limits that copy to the eye texture's size, so when the window is wider or taller than one eye's picture (a 4K window on many headsets) the mod uses `ScreenCapture` instead.
 - **Race mode** (`TWK.CameraState == "Race"`, FollowCam active, not paused): the camera is placed at the FollowCam position with its yaw, and the head pose moves it in 6DOF. It copies the game camera's culling mask, clear flags and clip planes. The game camera itself is untouched, and nothing in `FollowCam` is patched, so it coexists with NsgpWheel's camera transpiler.
 - **Flat game cameras:** every game camera is forced to `stereoTargetEye = None`, with its aspect reset. Otherwise Unity hands the eye texture's size and FOV to the game's layout code, which squashes the UI.
 - **HUD:** these canvases are switched to a flat capture camera that renders into a transparent texture: the racing context's Screen Space Overlay canvases, its pit minigame canvases, and RaceMenus hints such as the quick start prompt. A second stereo camera draws that texture after the scene. Everything is restored when the race view ends.
@@ -45,7 +45,7 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 
 - **Rear-view mirror:** a panel above the HUD. A camera above the seat looks straight back, and the picture is shown flipped like a mirror. Your own car is hidden from that camera while it draws, so none of its bodywork shows (on many car models the rear wing reaches up to 0.4 m behind the chassis, and a near plane at the tail left it floating in the mirror). It is hidden in the pits.
 - **HUD clear of the side mirrors:** the HUD panel is 1.6 m wide with its centre 0.1 m above eye level by default, so its bottom corners stay clear of the side mirrors in the cockpit view (the old 2.0 m at 0.15 m below eye level covered them). A config file still on the old defaults is moved once (`General.LayoutVersion`); other values are left alone.
-- **Settings menu:** F3, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Its sections are tabs (Mirrors, Rear view, HUD, Race view, Screen): LB/RB ([ and ], PageUp/PageDown, numpad 9/3) switch tabs. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. The pad is read through XInput, so it works whatever the game does with it; while the menu is open the game sees player 1's pad and keys as released, so LB/RB do not change the camera and the car coasts. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. The Mirrors tab also has four bindable buttons (tilt up, tilt down, turn outward, turn inward), each moving both side mirrors 1° per press and repeating while held: select one, press A or Enter, then press any key, Xbox pad button, joystick button, or (with NsgpWheel installed) any wheel or button-box button. Esc cancels, X or Backspace clears it. Changes apply at once and are saved to the config file.
+- **Settings menu:** F3, or clicking both sticks of an Xbox pad, opens a panel in front of you, in the virtual screen and in the race view. Its sections are tabs (Mirrors, Rear view, HUD, Race view, Screen, Menu): LB/RB ([ and ], Tab, PageUp/PageDown, numpad 9/3) switch tabs, and so does Left/Right on the tab row, one step above the first setting. The Menu tab binds any key, pad or wheel button to the previous and next tab. Up/Down (numpad 8/2, D-pad) pick a setting, Left/Right (numpad 4/6, D-pad) change it (hold to repeat), Enter or A toggles, Backspace or X resets to the default, B closes. Buttons mapped in NsgpWheel's setup (D-pad, A, B, X, LB, RB, both stick clicks) work the menu from the wheel. The pad is read through XInput, so it works whatever the game does with it; while the menu is open the game sees player 1's pad and keys as released, so LB/RB do not change the camera and the car coasts. It covers the side mirrors, rear-view mirror, HUD, race view and virtual screen. The Mirrors tab also has four bindable buttons (tilt up, tilt down, turn outward, turn inward), each moving both side mirrors 1° per press and repeating while held: select one, press A or Enter, then press any key, Xbox pad button, joystick button, or (with NsgpWheel installed) any wheel or button-box button. Esc cancels, X or Backspace clears it. Changes apply at once and are saved to the config file.
 - **Pad stays the input:** while player 1 has a pad, nudging the mouse or pressing one of the mod's keys (F2, F3, F4, or a key bound to the mirrors) no longer switches the game (or NsgpWheel, if installed) to keyboard button prompts and keyboard input. A mouse click or any other key still does. `General.PadPrompts = false` restores the game's behaviour.
 - **No surprise quit:** pressing Back (B, Escape) on the title screen quits the game to desktop. The first press now only shows "Press B again to quit to desktop"; only a second press within 3 seconds quits. A Quit picked in a menu works as before. `General.ConfirmQuit = false` turns this off.
 - **Mouse cursor on the virtual screen:** in pad or wheel mode the game hides its own pointer, so the mod draws an arrow at the game's pointer position for 5 seconds after the mouse moves. A click switches the game to its own pointer, and the mod's arrow hides. `VirtualScreen.MouseCursor` (also on the menu's Screen tab) turns it off.
@@ -56,7 +56,7 @@ The game ships without XR, so the plugin starts Unity's own OpenXR plugin at run
 |---|---|
 | F3, or both sticks clicked | Settings menu |
 | F2 | Recenter |
-| F4 | Race view: 6DOF / virtual screen |
+| F4 | Race view: 6DOF / virtual screen (during a race only) |
 
 F1 opens NsgpWheel's setup. The mods stay off F6-F11, which OpenXR tools such as OFXR-Bridge use for their own shortcuts and take first. A config file still on the old defaults (F7 menu, F12 recenter, F9 race view) is moved to the new keys once; keys you changed are kept. The camera and canvas dump (`Debug.DumpKey`) has no key by default.
 
@@ -106,6 +106,10 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 ```
 
 ```powershell
+./tests/menu.ps1
+```
+
+```powershell
 ./tests/race.ps1
 ```
 
@@ -122,6 +126,7 @@ The tests use the vr-mod toolkit (`D:\Modding\vr-mod`):
 ```
 
 - `smoke.ps1` checks that OpenXR started, the head is tracked, the mode is Screen, and the virtual screen shows the window.
+- `menu.ps1` checks that the whole window reaches the virtual screen when it is larger than the eyes (`-Eye 1200x1800`), and moving around the settings menu with Tab, [ and ], the arrow keys, the D-pad and a bound button.
 - `race.ps1` goes title → Hot Lap → race, then checks:
   - stereo eyes
   - head-move parallax

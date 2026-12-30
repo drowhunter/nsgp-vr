@@ -5,7 +5,8 @@ using BepInEx.Configuration;
 using UnityEngine;
 
 namespace NsgpVr {
-// Bindable actions: aim the side mirrors up, down, outward and inward. Each takes one key or button,
+// Bindable actions: aim the side mirrors up, down, outward and inward, and move between the settings
+// menu's tabs (read by Menu while it is open). Each takes one key or button,
 // set in the settings menu by pressing it. A binding is saved as
 //   Key:<Unity KeyCode>          keyboard, or a joystick button Unity sees (Joystick2Button5)
 //   Pad:<Xbox button>            an Xbox pad read through XInput (DPadUp, A, LB, ...)
@@ -111,6 +112,9 @@ internal sealed class Binds : MonoBehaviour {
         }
     }
 
+    // Buttons mapped in NsgpWheel's setup, as XInput button bits, so a wheel can work the settings menu.
+    internal static ushort WheelMenuButtons(bool menuOpen) => Wheel.MenuButtons(menuOpen);
+
     // ---- reading a binding ----
 
     static readonly System.Collections.Generic.KeyValuePair<ushort, string>[] PadNames = {
@@ -120,7 +124,7 @@ internal sealed class Binds : MonoBehaviour {
     };
     static System.Collections.Generic.KeyValuePair<ushort, string> P(ushort b, string n) => new System.Collections.Generic.KeyValuePair<ushort, string>(b, n);
 
-    static bool Held(string b) {
+    internal static bool Held(string b) {
         if (string.IsNullOrEmpty(b)) return false;
         if (b.StartsWith("Key:")) { KeyCode k; return TryKey(b, out k) && Input.GetKey(k); }
         if (b.StartsWith("Pad:")) {
@@ -137,14 +141,16 @@ internal sealed class Binds : MonoBehaviour {
         try { k = (KeyCode)Enum.Parse(typeof(KeyCode), b.Substring(4), true); return k != KeyCode.None; } catch { return false; }
     }
 
+    static bool KeyBound(ConfigEntry<string> e, Func<KeyCode, bool> held) {
+        KeyCode k;
+        return e.Value != null && e.Value.StartsWith("Key:") && TryKey(e.Value, out k) && k < KeyCode.Mouse0 && held(k);
+    }
+
     // Keyboard bindings, for keeping the game's pad prompts when one is pressed.
     internal static bool KeyActive(Func<KeyCode, bool> held) {
         if (I == null) return false;
-        foreach (var a in I.acts) {
-            KeyCode k;
-            if (a.E.Value != null && a.E.Value.StartsWith("Key:") && TryKey(a.E.Value, out k) && k < KeyCode.Mouse0 && held(k)) return true;
-        }
-        return false;
+        foreach (var a in I.acts) if (KeyBound(a.E, held)) return true;
+        return VrRig.I != null && VrRig.I.MenuOpen && (KeyBound(Plugin.C.MenuPrevTabButton, held) || KeyBound(Plugin.C.MenuNextTabButton, held));
     }
 
     // How a binding reads in the menu.
@@ -186,6 +192,7 @@ internal sealed class Binds : MonoBehaviour {
                         idF = HarmonyLib.AccessTools.Field(dt, "Id");
                         nameF = HarmonyLib.AccessTools.Field(dt, "Name");
                         buttonsF = HarmonyLib.AccessTools.Field(dt, "Buttons");
+                        FindMenuReaders(pt);
                         connectedF = HarmonyLib.AccessTools.Field(dt, "Connected");
                     }
                     if (devicesF == null || buttonsF == null) pluginP = null;
@@ -198,6 +205,48 @@ internal sealed class Binds : MonoBehaviour {
                 var h = p == null ? null : hardwareF.GetValue(p);
                 return h == null ? null : devicesF.GetValue(h) as IDictionary;
             } catch { return null; }
+        }
+
+        // The Xbox buttons the player mapped in NsgpWheel's setup, as its own setup menu reads them.
+        static MethodInfo menuInputM, btnM;
+        static object owner;
+        static Func<int> menuInput;
+        static Func<string, bool, bool> btn;
+
+        static void FindMenuReaders(Type pt) {
+            menuInputM = HarmonyLib.AccessTools.Method(pt, "MenuInput", Type.EmptyTypes);
+            btnM = HarmonyLib.AccessTools.Method(pt, "Btn", new[] { typeof(string), typeof(bool) });
+        }
+
+        static bool Readers() {
+            if (Devices() == null) return false;
+            var p = pluginP.GetValue(null);
+            if (p != owner) {
+                owner = p; menuInput = null; btn = null;
+                try {
+                    if (menuInputM != null) menuInput = (Func<int>)Delegate.CreateDelegate(typeof(Func<int>), p, menuInputM);
+                    if (btnM != null) btn = (Func<string, bool, bool>)Delegate.CreateDelegate(typeof(Func<string, bool, bool>), p, btnM);
+                } catch (Exception ex) { Plugin.Log("[NSGPVR] NsgpWheel menu buttons unavailable: " + ex.Message); }
+                if (menuInput != null && btn != null) Plugin.Log("[NSGPVR] settings menu reads the buttons mapped in NsgpWheel");
+            }
+            return btn != null;
+        }
+
+        // NsgpWheel's MenuInput bits: up, down, left, right, accept, back, previous tab, next tab.
+        static readonly ushort[] MenuBits = { 0x0001, 0x0002, 0x0004, 0x0008, 0x1000, 0x2000, 0x0100, 0x0200 };
+
+        internal static ushort MenuButtons(bool menuOpen) {
+            try {
+                if (!Readers()) return 0;
+                ushort b = 0;
+                if (btn("LS", false)) b |= 0x0040;
+                if (btn("RS", false)) b |= 0x0080;
+                if (!menuOpen) return b;
+                if (btn("X", false)) b |= 0x4000;
+                int keys = menuInput != null ? menuInput() : 0;
+                for (int i = 0; i < MenuBits.Length; i++) if ((keys & (1 << i)) != 0) b |= MenuBits[i];
+                return b;
+            } catch { return 0; }
         }
 
         internal static System.Collections.Generic.IEnumerable<string> HeldButtons() {
